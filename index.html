@@ -132,7 +132,7 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
     <li><b>跳：</b>跨過旁邊一粒波子（自己或對手都得）落去後面嘅空位，可以連續跳、轉方向，亦可以中途停。<span class="en">Jump: hop over a next-door marble (anyone's) into the empty hole behind it. Keep jumping in any direction, or stop when you like.</span></li>
     <li>撳你嘅波子，再撳想去嘅空位就行。<span class="en">Tap your marble, then tap the empty hole you want it to go to.</span></li>
     <li><b>💡 老師模式：</b>揀咗波子會亮起所有可以去嘅位。<b>🧠 高手模式：</b>唔顯示，全靠自己諗；行唔到嘅位會話你知。<span class="en">Teacher mode lights up every hole the marble can reach. Expert mode shows nothing, so you work it out yourself; it tells you if a hole can't be reached.</span></li>
-    <li><b>贏：</b>最快將自己 10 粒波子全部擺入對角。如果對手留咗波子喺你嘅對角，你填滿其餘空位都算完成。<span class="en">Win: be first to fill the opposite corner with your 10 marbles. If an opponent leaves a marble in your target corner, filling every other hole there still counts.</span></li>
+    <li><b>贏：</b>最快將自己 10 粒波子全部擺入對角。如果有一兩粒別人嘅波子困死喺你個角、完全郁唔到，你填滿其餘空位都算完成。<span class="en">Win: be first to fill the opposite corner with your 10 marbles. If one or two other marbles are stuck in your corner with no move at all, filling every other hole there counts.</span></li>
     <li><b>🤖 電腦玩家：</b>開局時每隻顏色可以揀「人」、「電腦簡單」或者「電腦進階」，電腦會自己行。復原會返去上一個真人嗰步。<span class="en">Computer players: at setup each colour can be a person, an easy computer or a harder computer, and computers move by themselves. Undo goes back to the last person's move.</span></li>
     <li>3 人或以上會繼續玩到排晒名次。如果波子互相塞死，每人行咗十步都冇人行近啲，就按離對角距離排名。<span class="en">With 3 or more players the game goes on until every place is decided. If marbles block each other so that nobody gets closer for ten moves each, the remaining places go by distance from home.</span></li>
     <li><b>鏡像長跳（可選）：</b>同一直線上，跳過遠處一粒波子，兩邊空位數目一樣先可以跳。<span class="en">Long jumps (optional): jump a distant marble on a straight line if the gaps on both sides are equal and empty.</span></li>
@@ -268,13 +268,20 @@ const CC = (() => {
     return list;
   }
 
-  // Finished when the target corner has no empty hole and holds at least one of your marbles.
-  // (An opponent's marble left in your target corner doesn't block you: you fill every other hole.)
+  // Finished when all 10 of your marbles are in the target corner.
+  // One exception so nobody can be blocked for good: if the corner is full and the only other marbles in it
+  // (at most 2) are stuck with no move at all, filling every other hole counts.
+  // (Other players' marbles that can still move never count, so a corner still full of its home player's
+  //  marbles is never "finished" by sneaking one marble in.)
   function hasFinished(st, p) {
-    const t = cornerCells[st.players[p].target];
-    let mine = 0;
-    for (const i of t) { if (st.board[i] < 0) return false; if (st.board[i] === p) mine++; }
-    return mine > 0;
+    const others = [];
+    for (const i of cornerCells[st.players[p].target]) {
+      if (st.board[i] < 0) return false;
+      if (st.board[i] !== p) others.push(i);
+    }
+    if (!others.length) return true;
+    if (others.length > 2) return false;
+    return others.every(i => movesFor({ ...st, turn: st.board[i], over: false }, i).size === 0);
   }
 
   function nextTurn(st) {
@@ -300,7 +307,10 @@ const CC = (() => {
     st.lastBy = { ...(st0.lastBy || {}), [p]: { from, to } };
     st.justFinished = -1;
     // count moves in a row where nobody gets closer to home (marbles can block each other for good)
-    const progress = distScore(st0, st0.board, p) - distScore(st, st.board, p) > 0.01;
+    // progress = the mover gets closer than it has ever been (going forward then back again doesn't count)
+    const now = distScore(st, st.board, p), best = (st0.best && st0.best[p] !== undefined) ? st0.best[p] : distScore(st0, st0.board, p);
+    const progress = now < best - 0.01;
+    st.best = { ...(st0.best || {}), [p]: Math.min(best, now) };
     st.stuck = progress ? 0 : (st0.stuck || 0) + 1;
     st.stalemate = false;
     if (!st.places[p] && hasFinished(st, p)) {
@@ -425,9 +435,11 @@ if (typeof module !== 'undefined') module.exports = CC;
   // ---------- voice guide (廣東話 / English / both) ----------
   // Recorded clips in voice/<lang>/<key>.mp3 (listed in CC_VOICE.clips); the iPad's own voice reads any line without a clip.
   const audio = new Audio(); audio.preload = 'auto';
-  let vq = [], vBusy = false, unlocked = false;
-  audio.addEventListener('ended', () => nextLine());
-  audio.addEventListener('error', () => speakFallback(audio._item));
+  let vq = [], vBusy = false, unlocked = false, vGen = 0;
+  // every line gets a number; late events from a line that was cut off or replaced are ignored,
+  // so an old line is never read out again and the queue never skips ahead
+  audio.addEventListener('ended', () => { if (audio._gen === vGen) nextLine(); });
+  audio.addEventListener('error', () => { if (audio._gen === vGen && audio._item) speakFallback(audio._item, vGen); });
   function unlockAudio() {
     if (unlocked) return; unlocked = true;
     try { audio.muted = true; audio.src = 'voice/yue/corner.mp3'; const p = audio.play(); if (p && p.then) p.then(() => { audio.pause(); audio.muted = false; }).catch(() => { audio.muted = false; }); else audio.muted = false; } catch (e) {}
@@ -445,21 +457,22 @@ if (typeof module !== 'undefined') module.exports = CC;
     if (!vBusy) nextLine();
   }
   function stopVoice() {
-    vq = []; vBusy = false;
+    vq = []; vBusy = false; vGen++;
     try { audio.pause(); } catch (e) {}
     if (window.speechSynthesis) try { speechSynthesis.cancel(); } catch (e) {}
   }
   function nextLine() {
     const it = vq.shift();
+    const gen = ++vGen;
     if (!it) { vBusy = false; return; }
     vBusy = true;
     const ver = clipVer(it.l, it.k);
     if (ver && location.protocol.startsWith('http')) {
-      audio._item = it;
+      audio._item = it; audio._gen = gen;
       audio.src = `voice/${it.l}/${it.k}.mp3?v=${ver}`;
       const p = audio.play();
-      if (p && p.catch) p.catch(() => speakFallback(it));
-    } else speakFallback(it);
+      if (p && p.catch) p.catch(err => { if (gen === vGen && !(err && err.name === 'AbortError')) speakFallback(it, gen); });
+    } else speakFallback(it, gen);
   }
   // voice/manifest.json lists every recorded clip, so new clips work once they're added to the repo
   let extraClips = {};
@@ -468,16 +481,17 @@ if (typeof module !== 'undefined') module.exports = CC;
     if (!('fetch' in window) || !location.protocol.startsWith('http')) return;
     fetch('voice/manifest.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(j => { if (j && typeof j === 'object') extraClips = j; }).catch(() => {});
   }
-  function speakFallback(it) {
+  function speakFallback(it, gen) {
+    if (gen !== undefined && gen !== vGen) return;
     const text = it && CC_VOICE.lines[it.k] && CC_VOICE.lines[it.k][it.l === 'yue' ? 0 : 1];
-    if (!text || !window.speechSynthesis) { setTimeout(nextLine, 30); return; }
+    if (!text || !window.speechSynthesis) { setTimeout(() => { if (gen === undefined || gen === vGen) nextLine(); }, 30); return; }
     const u = new SpeechSynthesisUtterance(text);
     u.lang = it.l === 'yue' ? 'zh-HK' : 'en-GB';
     const vs = speechSynthesis.getVoices().filter(v => v.lang.replace('_', '-').startsWith(u.lang) || (it.l === 'en' && v.lang.startsWith('en')));
     // prefer the better-sounding voices the iPad offers (Premium / Enhanced) when they are installed
     vs.sort((a, b) => (/premium|enhanced|neural/i.test(b.name) ? 1 : 0) - (/premium|enhanced|neural/i.test(a.name) ? 1 : 0));
     if (vs.length) u.voice = vs[0];
-    u.onend = u.onerror = () => nextLine();
+    u.onend = u.onerror = () => { if (gen === undefined || gen === vGen) nextLine(); };
     speechSynthesis.speak(u);
   }
   function prefetchClips() { // warm the cache so the voice starts at once and works offline
@@ -757,9 +771,12 @@ if (typeof module !== 'undefined') module.exports = CC;
     clearTimeout(aiTimer);
     if (!st || st.over || !isAI(st.turn)) return;
     const wait = window.CC_FAST ? 5 : (delay ?? 1100);
-    aiTimer = setTimeout(() => {
+    let waited = 0;
+    const go = () => {
       if (!st || st.over || !isAI(st.turn) || busy) return;
       if (dialogsOpen()) { scheduleAI(800); return; } // paused while a menu is open
+      // let the voice finish first (up to 4 s), so what you hear matches what you see
+      if (vBusy && !window.CC_FAST && (waited += 200) < 4000) { aiTimer = setTimeout(go, 200); return; }
       const m = CC.aiMove(st, st.players[st.turn].ai);
       if (!m) return;
       // show which marble it picked, then move it
@@ -768,7 +785,8 @@ if (typeof module !== 'undefined') module.exports = CC;
         if (!st || st.over || busy || selected !== m.from) return;
         doMove(m.from, m.to);
       }, window.CC_FAST ? 1 : 650);
-    }, wait);
+    };
+    aiTimer = setTimeout(go, wait);
   }
   window.addEventListener('pageshow', () => scheduleAI());
 
