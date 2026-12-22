@@ -66,6 +66,10 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
 .nm .cz { width: 54px; font-weight: 600; } .nm .cz small { display: block; font-weight: 400; color: #7a6a58; font-size: 11px; }
 .nm input { flex: 1; min-width: 0; font: inherit; font-size: 17px; padding: 10px 12px; border-radius: 12px; border: 1px solid #d8ccb6; background: #fff; -webkit-user-select: text; user-select: text; }
 .nm .seat { font-size: 12px; color: #7a6a58; width: 92px; text-align: right; }
+.nm .who { display: flex; gap: 4px; flex: none; } .nm .who button { min-height: 40px; min-width: 0; padding: 6px 8px; font-size: 14px; border-radius: 10px; }
+.nm .who button.on { background: #2b2118; color: #fff; border-color: #2b2118; } .nm .who button.on small { color: #d8c8b0; }
+.nm .who button small { font-size: 10px; }
+@media (max-width: 640px) { .nm .seat { display: none; } }
 .opt { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; font-size: 16px; }
 .opt input { width: 24px; height: 24px; flex: none; margin-top: 1px; accent-color: #c8202a; }
 .opt small { display: block; color: #7a6a58; font-size: 13px; }
@@ -105,7 +109,8 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
   <h3>玩法模式 <span class="en">Mode</span></h3>
   <div id="hintSel" class="seg"><button data-h="on">💡 老師模式<small>Show where it can go</small></button><button data-h="off">🧠 高手模式<small>No hints</small></button></div>
   <p class="hint">高手模式唔會顯示可行位置，要自己諗。隨時可以喺下面 💡 掣轉。 · Expert mode hides the suggested holes. Switch any time with the 💡 button.</p>
-  <h3>玩家名 <span class="en">Names (optional)</span></h3>
+  <h3>玩家 <span class="en">Players: a person or the computer</span></h3>
+  <p class="hint">👤 = 人 person · 🤖 簡單 = 電腦簡單 easy computer · 🤖 進階 = 電腦進階 harder computer</p>
   <div id="names"></div>
   <h3>語音講解 <span class="en">Voice guide</span></h3>
   <div id="voiceSel" class="seg"><button data-v="yue">廣東話</button><button data-v="en">English</button><button data-v="both">兩種都講<small>Both</small></button><button data-v="off">關<small>Off</small></button></div>
@@ -127,7 +132,8 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
     <li>撳你嘅波子，再撳想去嘅空位就行。<span class="en">Tap your marble, then tap the empty hole you want it to go to.</span></li>
     <li><b>💡 老師模式：</b>揀咗波子會亮起所有可以去嘅位。<b>🧠 高手模式：</b>唔顯示，全靠自己諗；行唔到嘅位會話你知。<span class="en">Teacher mode lights up every hole the marble can reach. Expert mode shows nothing, so you work it out yourself; it tells you if a hole can't be reached.</span></li>
     <li><b>贏：</b>最快將自己 10 粒波子全部擺入對角。如果對手留咗波子喺你嘅對角，你填滿其餘空位都算完成。<span class="en">Win: be first to fill the opposite corner with your 10 marbles. If an opponent leaves a marble in your target corner, filling every other hole there still counts.</span></li>
-    <li>3 人或以上會繼續玩到排晒名次。<span class="en">With 3 or more players the game goes on until every place is decided.</span></li>
+    <li><b>🤖 電腦玩家：</b>開局時每隻顏色可以揀「人」、「電腦簡單」或者「電腦進階」，電腦會自己行。復原會返去上一個真人嗰步。<span class="en">Computer players: at setup each colour can be a person, an easy computer or a harder computer, and computers move by themselves. Undo goes back to the last person's move.</span></li>
+    <li>3 人或以上會繼續玩到排晒名次。如果波子互相塞死，每人行咗十步都冇人行近啲，就按離對角距離排名。<span class="en">With 3 or more players the game goes on until every place is decided. If marbles block each other so that nobody gets closer for ten moves each, the remaining places go by distance from home.</span></li>
     <li><b>鏡像長跳（可選）：</b>同一直線上，跳過遠處一粒波子，兩邊空位數目一樣先可以跳。<span class="en">Long jumps (optional): jump a distant marble on a straight line if the gaps on both sides are equal and empty.</span></li>
   </ul>
   <div class="row"><button id="listenBtn">▶ 聽玩法<small>Listen</small></button><button data-close class="primary">知道 <small>Got it</small></button></div>
@@ -141,7 +147,7 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
 </dialog>
 
 <script>
-const CC_VOICE = {"lines": {"intro": ["歡迎嚟玩波子棋。每人輪流，每次郁一粒波子。可以行一步，去隔籬嘅空位；或者跳過隔籬一粒波子，落喺後面嘅空位，仲可以一路連住跳。撳你嘅波子，就會見到所有可以去嘅位，再撳一個位就行得。最快將十粒波子全部擺入對面嗰隻角，就贏！", "Welcome to Chinese Checkers. Take turns, and move one marble each turn. You can step to an empty hole next to it, or jump over a marble next to it into the empty hole behind, and keep jumping as long as you can. Tap your marble to see every hole it can reach, then tap where to go. The first to fill the opposite corner with all ten marbles wins!"], "start2": ["新一局，兩個人玩。紅色先行。", "New game, 2 players. Red goes first."], "start3": ["新一局，三個人玩。紅色先行。", "New game, 3 players. Red goes first."], "start4": ["新一局，四個人玩。紅色先行。", "New game, 4 players. Red goes first."], "start5": ["新一局，五個人玩。紅色先行。", "New game, 5 players. Red goes first."], "start6": ["新一局，六個人玩。紅色先行。", "New game, 6 players. Red goes first."], "turn_red": ["輪到紅色", "Red's turn"], "skip_red": ["紅色冇棋可以行，跳過", "Red can't move, so we skip"], "place_red_1": ["紅色全部到齊，攞第一名！", "Red is all home, first place!"], "place_red_2": ["紅色全部到齊，攞第二名！", "Red is all home, second place!"], "place_red_3": ["紅色全部到齊，攞第三名！", "Red is all home, third place!"], "place_red_4": ["紅色全部到齊，攞第四名！", "Red is all home, fourth place!"], "place_red_5": ["紅色全部到齊，攞第五名！", "Red is all home, fifth place!"], "place_red_6": ["紅色全部到齊，攞第六名！", "Red is all home, sixth place!"], "turn_blue": ["輪到藍色", "Blue's turn"], "skip_blue": ["藍色冇棋可以行，跳過", "Blue can't move, so we skip"], "place_blue_1": ["藍色全部到齊，攞第一名！", "Blue is all home, first place!"], "place_blue_2": ["藍色全部到齊，攞第二名！", "Blue is all home, second place!"], "place_blue_3": ["藍色全部到齊，攞第三名！", "Blue is all home, third place!"], "place_blue_4": ["藍色全部到齊，攞第四名！", "Blue is all home, fourth place!"], "place_blue_5": ["藍色全部到齊，攞第五名！", "Blue is all home, fifth place!"], "place_blue_6": ["藍色全部到齊，攞第六名！", "Blue is all home, sixth place!"], "turn_green": ["輪到綠色", "Green's turn"], "skip_green": ["綠色冇棋可以行，跳過", "Green can't move, so we skip"], "place_green_1": ["綠色全部到齊，攞第一名！", "Green is all home, first place!"], "place_green_2": ["綠色全部到齊，攞第二名！", "Green is all home, second place!"], "place_green_3": ["綠色全部到齊，攞第三名！", "Green is all home, third place!"], "place_green_4": ["綠色全部到齊，攞第四名！", "Green is all home, fourth place!"], "place_green_5": ["綠色全部到齊，攞第五名！", "Green is all home, fifth place!"], "place_green_6": ["綠色全部到齊，攞第六名！", "Green is all home, sixth place!"], "turn_yellow": ["輪到黃色", "Yellow's turn"], "skip_yellow": ["黃色冇棋可以行，跳過", "Yellow can't move, so we skip"], "place_yellow_1": ["黃色全部到齊，攞第一名！", "Yellow is all home, first place!"], "place_yellow_2": ["黃色全部到齊，攞第二名！", "Yellow is all home, second place!"], "place_yellow_3": ["黃色全部到齊，攞第三名！", "Yellow is all home, third place!"], "place_yellow_4": ["黃色全部到齊，攞第四名！", "Yellow is all home, fourth place!"], "place_yellow_5": ["黃色全部到齊，攞第五名！", "Yellow is all home, fifth place!"], "place_yellow_6": ["黃色全部到齊，攞第六名！", "Yellow is all home, sixth place!"], "turn_purple": ["輪到紫色", "Purple's turn"], "skip_purple": ["紫色冇棋可以行，跳過", "Purple can't move, so we skip"], "place_purple_1": ["紫色全部到齊，攞第一名！", "Purple is all home, first place!"], "place_purple_2": ["紫色全部到齊，攞第二名！", "Purple is all home, second place!"], "place_purple_3": ["紫色全部到齊，攞第三名！", "Purple is all home, third place!"], "place_purple_4": ["紫色全部到齊，攞第四名！", "Purple is all home, fourth place!"], "place_purple_5": ["紫色全部到齊，攞第五名！", "Purple is all home, fifth place!"], "place_purple_6": ["紫色全部到齊，攞第六名！", "Purple is all home, sixth place!"], "turn_white": ["輪到白色", "White's turn"], "skip_white": ["白色冇棋可以行，跳過", "White can't move, so we skip"], "place_white_1": ["白色全部到齊，攞第一名！", "White is all home, first place!"], "place_white_2": ["白色全部到齊，攞第二名！", "White is all home, second place!"], "place_white_3": ["白色全部到齊，攞第三名！", "White is all home, third place!"], "place_white_4": ["白色全部到齊，攞第四名！", "White is all home, fourth place!"], "place_white_5": ["白色全部到齊，攞第五名！", "White is all home, fifth place!"], "place_white_6": ["白色全部到齊，攞第六名！", "White is all home, sixth place!"], "jump2": ["連跳兩下！", "2 jumps in a row!"], "jump3": ["連跳三下！", "3 jumps in a row!"], "jump4": ["連跳四下！", "4 jumps in a row!"], "jump5": ["連跳五下！", "5 jumps in a row!"], "jump6": ["連跳六下！", "6 jumps in a row!"], "jump7": ["連跳七下！", "7 jumps in a row!"], "jump8": ["連跳八下！", "8 jumps in a row!"], "jumpmany": ["連跳好多下，犀利！", "What a jump chain!"], "corner": ["入咗對角！", "Into the corner!"], "over": ["完場！多謝大家。", "Game over! Well played, everyone."], "nomove": ["呢粒波子行唔到", "That marble can't move"], "undo": ["返轉頭一步", "Move undone"], "turnhint_red": ["輪到紅色。揀一粒紅色波子。", "Red's turn. Pick one of your red marbles."], "turnhint_blue": ["輪到藍色。揀一粒藍色波子。", "Blue's turn. Pick one of your blue marbles."], "turnhint_green": ["輪到綠色。揀一粒綠色波子。", "Green's turn. Pick one of your green marbles."], "turnhint_yellow": ["輪到黃色。揀一粒黃色波子。", "Yellow's turn. Pick one of your yellow marbles."], "turnhint_purple": ["輪到紫色。揀一粒紫色波子。", "Purple's turn. Pick one of your purple marbles."], "turnhint_white": ["輪到白色。揀一粒白色波子。", "White's turn. Pick one of your white marbles."], "almost_red": ["紅色只差一粒就全部到齊！", "Red has just one marble left to bring home!"], "almost_blue": ["藍色只差一粒就全部到齊！", "Blue has just one marble left to bring home!"], "almost_green": ["綠色只差一粒就全部到齊！", "Green has just one marble left to bring home!"], "almost_yellow": ["黃色只差一粒就全部到齊！", "Yellow has just one marble left to bring home!"], "almost_purple": ["紫色只差一粒就全部到齊！", "Purple has just one marble left to bring home!"], "almost_white": ["白色只差一粒就全部到齊！", "White has just one marble left to bring home!"], "pick_hint": ["發光嘅位就係可以去嘅地方，撳一個就行。", "The glowing holes show where it can go. Tap one to move."], "pick_hard": ["自己諗定去邊，再撳嗰個空位。", "Work out where to go, then tap that empty hole."], "illegal": ["呢粒波子去唔到嗰度，試吓第二個位。", "That marble can't get there. Try another hole."], "illegal_stay": ["入咗對角嘅波子唔可以再出嚟。", "A marble in its target corner has to stay there."], "notyours": ["呢粒唔係你嘅波子。", "That's not your marble."], "hints_on": ["老師模式：會顯示可以去嘅位。", "Teacher mode: the holes you can reach will light up."], "hints_off": ["高手模式：唔顯示建議，全靠自己諗！", "Expert mode: no hints, it's all up to you!"], "resume": ["繼續上一局。", "Picking up where you left off."], "voice_on": ["語音開咗。", "Voice is on."]}, "clips": {"yue": {"intro": "71f5ef01", "start2": "041b0627", "start3": "4fa79181", "start4": "9d2a257f", "start5": "19211171", "start6": "9d86ed34", "turn_red": "25a41f6e", "skip_red": "249aefe8", "place_red_1": "253f5a8e", "place_red_2": "3a0d960f", "place_red_3": "b78e06a3", "place_red_4": "141e155c", "place_red_5": "c260889c", "place_red_6": "08d5b617", "turn_blue": "dc4968d2", "skip_blue": "b91308d9", "place_blue_1": "302b5ae1", "place_blue_2": "b7b30f9e", "place_blue_3": "907681c4", "place_blue_4": "bffb7338", "place_blue_5": "2f7680b2", "place_blue_6": "dadd42de", "turn_green": "c661be6f", "skip_green": "1a528543", "place_green_1": "162ae5c9", "place_green_2": "40742981", "place_green_3": "78b59ac8", "place_green_4": "f6d486b0", "place_green_5": "7e1ae868", "place_green_6": "6d004fad", "turn_yellow": "b9bc3491", "skip_yellow": "cfa74aab", "place_yellow_1": "22666585", "place_yellow_2": "7658fa33", "place_yellow_3": "63efb088", "place_yellow_4": "a8fe0626", "place_yellow_5": "c50d6c84", "place_yellow_6": "1b78b732", "turn_purple": "a31b3df8", "skip_purple": "1b21555a", "place_purple_1": "df2d9352", "place_purple_2": "6ac80a18", "place_purple_3": "40f9b313", "place_purple_4": "674d8a08", "place_purple_5": "445ce2ae", "place_purple_6": "cdfa331b", "turn_white": "04fe3c73", "skip_white": "c96d5a2e", "place_white_1": "e00e2c13", "place_white_2": "ba4c36f1", "place_white_3": "847955d9", "place_white_4": "872b0ba3", "place_white_5": "f24aff5f", "place_white_6": "dcc198a5", "jump2": "074f8504", "jump3": "ef5c40c6", "jump4": "e1661aae", "jump5": "c36cc190", "jump6": "0f2d5902", "jump7": "3f487ad9", "jump8": "fb8871b6", "jumpmany": "796ed3ea", "corner": "40b7d929", "over": "528b382b", "nomove": "ea177ab1", "undo": "ec64588d"}, "en": {"intro": "95133bbf", "start2": "8acda5e2", "start3": "17c80582", "start4": "522c9a84", "start5": "141a2371", "start6": "e8846d16", "turn_red": "89d9cc75", "skip_red": "4211feac", "place_red_1": "6f735fb4", "place_red_2": "bfa002b0", "place_red_3": "15775b36", "place_red_4": "d73a856f", "place_red_5": "881069fc", "place_red_6": "072a9703", "turn_blue": "0fb07514", "skip_blue": "e5d48e1b", "place_blue_1": "dd1cb20f", "place_blue_2": "a70cb5a2", "place_blue_3": "77e1e414", "place_blue_4": "eced3f9a", "place_blue_5": "366060db", "place_blue_6": "dc37ae44", "turn_green": "c12a95ca", "skip_green": "1b7e5790", "place_green_1": "1d23774f", "place_green_2": "bcf99eb3", "place_green_3": "309ea100", "place_green_4": "3e513942", "place_green_5": "97bff883", "place_green_6": "27f3d2bf", "turn_yellow": "9fdcaffa", "skip_yellow": "e897603b", "place_yellow_1": "7f623dba", "place_yellow_2": "466780c6", "place_yellow_3": "728d8ed6", "place_yellow_4": "d2abd378", "place_yellow_5": "145dd056", "place_yellow_6": "a991bdf2", "turn_purple": "bcf4ecb1", "skip_purple": "0c2549de", "place_purple_1": "ae2a9842", "place_purple_2": "749b02ff", "place_purple_3": "42ba86d4", "place_purple_4": "eab1e279", "place_purple_5": "261a6072", "place_purple_6": "f6dbad52", "turn_white": "1464d998", "skip_white": "9785ff4d", "place_white_1": "1536c078", "place_white_2": "503f90d4", "place_white_3": "a69350ff", "place_white_4": "02f9668b", "place_white_5": "ef5e2442", "place_white_6": "83385127", "jump2": "f46aaedf", "jump3": "c6352450", "jump4": "61f958a5", "jump5": "dd338727", "jump6": "28a699ea", "jump7": "b183923e", "jump8": "5125395a", "jumpmany": "a94dc77e", "corner": "dd0fd36c", "over": "e79ada97", "nomove": "4ab8762c", "undo": "e57e8acd"}}};
+const CC_VOICE = {"lines": {"intro": ["歡迎嚟玩波子棋。每人輪流，每次郁一粒波子。可以行一步，去隔籬嘅空位；或者跳過隔籬一粒波子，落喺後面嘅空位，仲可以一路連住跳。撳你嘅波子，就會見到所有可以去嘅位，再撳一個位就行得。最快將十粒波子全部擺入對面嗰隻角，就贏！", "Welcome to Chinese Checkers. Take turns, and move one marble each turn. You can step to an empty hole next to it, or jump over a marble next to it into the empty hole behind, and keep jumping as long as you can. Tap your marble to see every hole it can reach, then tap where to go. The first to fill the opposite corner with all ten marbles wins!"], "start2": ["新一局，兩個人玩。紅色先行。", "New game, 2 players. Red goes first."], "start3": ["新一局，三個人玩。紅色先行。", "New game, 3 players. Red goes first."], "start4": ["新一局，四個人玩。紅色先行。", "New game, 4 players. Red goes first."], "start5": ["新一局，五個人玩。紅色先行。", "New game, 5 players. Red goes first."], "start6": ["新一局，六個人玩。紅色先行。", "New game, 6 players. Red goes first."], "turn_red": ["輪到紅色", "Red's turn"], "skip_red": ["紅色冇棋可以行，跳過", "Red can't move, so we skip"], "place_red_1": ["紅色全部到齊，攞第一名！", "Red is all home, first place!"], "place_red_2": ["紅色全部到齊，攞第二名！", "Red is all home, second place!"], "place_red_3": ["紅色全部到齊，攞第三名！", "Red is all home, third place!"], "place_red_4": ["紅色全部到齊，攞第四名！", "Red is all home, fourth place!"], "place_red_5": ["紅色全部到齊，攞第五名！", "Red is all home, fifth place!"], "place_red_6": ["紅色全部到齊，攞第六名！", "Red is all home, sixth place!"], "turn_blue": ["輪到藍色", "Blue's turn"], "skip_blue": ["藍色冇棋可以行，跳過", "Blue can't move, so we skip"], "place_blue_1": ["藍色全部到齊，攞第一名！", "Blue is all home, first place!"], "place_blue_2": ["藍色全部到齊，攞第二名！", "Blue is all home, second place!"], "place_blue_3": ["藍色全部到齊，攞第三名！", "Blue is all home, third place!"], "place_blue_4": ["藍色全部到齊，攞第四名！", "Blue is all home, fourth place!"], "place_blue_5": ["藍色全部到齊，攞第五名！", "Blue is all home, fifth place!"], "place_blue_6": ["藍色全部到齊，攞第六名！", "Blue is all home, sixth place!"], "turn_green": ["輪到綠色", "Green's turn"], "skip_green": ["綠色冇棋可以行，跳過", "Green can't move, so we skip"], "place_green_1": ["綠色全部到齊，攞第一名！", "Green is all home, first place!"], "place_green_2": ["綠色全部到齊，攞第二名！", "Green is all home, second place!"], "place_green_3": ["綠色全部到齊，攞第三名！", "Green is all home, third place!"], "place_green_4": ["綠色全部到齊，攞第四名！", "Green is all home, fourth place!"], "place_green_5": ["綠色全部到齊，攞第五名！", "Green is all home, fifth place!"], "place_green_6": ["綠色全部到齊，攞第六名！", "Green is all home, sixth place!"], "turn_yellow": ["輪到黃色", "Yellow's turn"], "skip_yellow": ["黃色冇棋可以行，跳過", "Yellow can't move, so we skip"], "place_yellow_1": ["黃色全部到齊，攞第一名！", "Yellow is all home, first place!"], "place_yellow_2": ["黃色全部到齊，攞第二名！", "Yellow is all home, second place!"], "place_yellow_3": ["黃色全部到齊，攞第三名！", "Yellow is all home, third place!"], "place_yellow_4": ["黃色全部到齊，攞第四名！", "Yellow is all home, fourth place!"], "place_yellow_5": ["黃色全部到齊，攞第五名！", "Yellow is all home, fifth place!"], "place_yellow_6": ["黃色全部到齊，攞第六名！", "Yellow is all home, sixth place!"], "turn_purple": ["輪到紫色", "Purple's turn"], "skip_purple": ["紫色冇棋可以行，跳過", "Purple can't move, so we skip"], "place_purple_1": ["紫色全部到齊，攞第一名！", "Purple is all home, first place!"], "place_purple_2": ["紫色全部到齊，攞第二名！", "Purple is all home, second place!"], "place_purple_3": ["紫色全部到齊，攞第三名！", "Purple is all home, third place!"], "place_purple_4": ["紫色全部到齊，攞第四名！", "Purple is all home, fourth place!"], "place_purple_5": ["紫色全部到齊，攞第五名！", "Purple is all home, fifth place!"], "place_purple_6": ["紫色全部到齊，攞第六名！", "Purple is all home, sixth place!"], "turn_white": ["輪到白色", "White's turn"], "skip_white": ["白色冇棋可以行，跳過", "White can't move, so we skip"], "place_white_1": ["白色全部到齊，攞第一名！", "White is all home, first place!"], "place_white_2": ["白色全部到齊，攞第二名！", "White is all home, second place!"], "place_white_3": ["白色全部到齊，攞第三名！", "White is all home, third place!"], "place_white_4": ["白色全部到齊，攞第四名！", "White is all home, fourth place!"], "place_white_5": ["白色全部到齊，攞第五名！", "White is all home, fifth place!"], "place_white_6": ["白色全部到齊，攞第六名！", "White is all home, sixth place!"], "jump2": ["連跳兩下！", "2 jumps in a row!"], "jump3": ["連跳三下！", "3 jumps in a row!"], "jump4": ["連跳四下！", "4 jumps in a row!"], "jump5": ["連跳五下！", "5 jumps in a row!"], "jump6": ["連跳六下！", "6 jumps in a row!"], "jump7": ["連跳七下！", "7 jumps in a row!"], "jump8": ["連跳八下！", "8 jumps in a row!"], "jumpmany": ["連跳好多下，犀利！", "What a jump chain!"], "corner": ["入咗對角！", "Into the corner!"], "over": ["完場！多謝大家。", "Game over! Well played, everyone."], "nomove": ["呢粒波子行唔到", "That marble can't move"], "undo": ["返轉頭一步", "Move undone"], "turnhint_red": ["輪到紅色。揀一粒紅色波子。", "Red's turn. Pick one of your red marbles."], "turnhint_blue": ["輪到藍色。揀一粒藍色波子。", "Blue's turn. Pick one of your blue marbles."], "turnhint_green": ["輪到綠色。揀一粒綠色波子。", "Green's turn. Pick one of your green marbles."], "turnhint_yellow": ["輪到黃色。揀一粒黃色波子。", "Yellow's turn. Pick one of your yellow marbles."], "turnhint_purple": ["輪到紫色。揀一粒紫色波子。", "Purple's turn. Pick one of your purple marbles."], "turnhint_white": ["輪到白色。揀一粒白色波子。", "White's turn. Pick one of your white marbles."], "almost_red": ["紅色只差一粒就全部到齊！", "Red has just one marble left to bring home!"], "almost_blue": ["藍色只差一粒就全部到齊！", "Blue has just one marble left to bring home!"], "almost_green": ["綠色只差一粒就全部到齊！", "Green has just one marble left to bring home!"], "almost_yellow": ["黃色只差一粒就全部到齊！", "Yellow has just one marble left to bring home!"], "almost_purple": ["紫色只差一粒就全部到齊！", "Purple has just one marble left to bring home!"], "almost_white": ["白色只差一粒就全部到齊！", "White has just one marble left to bring home!"], "pick_hint": ["發光嘅位就係可以去嘅地方，撳一個就行。", "The glowing holes show where it can go. Tap one to move."], "pick_hard": ["自己諗定去邊，再撳嗰個空位。", "Work out where to go, then tap that empty hole."], "illegal": ["呢粒波子去唔到嗰度，試吓第二個位。", "That marble can't get there. Try another hole."], "illegal_stay": ["入咗對角嘅波子唔可以再出嚟。", "A marble in its target corner has to stay there."], "notyours": ["呢粒唔係你嘅波子。", "That's not your marble."], "hints_on": ["老師模式：會顯示可以去嘅位。", "Teacher mode: the holes you can reach will light up."], "hints_off": ["高手模式：唔顯示建議，全靠自己諗！", "Expert mode: no hints, it's all up to you!"], "resume": ["繼續上一局。", "Picking up where you left off."], "voice_on": ["語音開咗。", "Voice is on."], "cpu_turn_red": ["輪到電腦紅色，等佢諗吓。", "Computer Red's turn. Let it think."], "cpu_turn_blue": ["輪到電腦藍色，等佢諗吓。", "Computer Blue's turn. Let it think."], "cpu_turn_green": ["輪到電腦綠色，等佢諗吓。", "Computer Green's turn. Let it think."], "cpu_turn_yellow": ["輪到電腦黃色，等佢諗吓。", "Computer Yellow's turn. Let it think."], "cpu_turn_purple": ["輪到電腦紫色，等佢諗吓。", "Computer Purple's turn. Let it think."], "cpu_turn_white": ["輪到電腦白色，等佢諗吓。", "Computer White's turn. Let it think."], "cpu_intro": ["今局有電腦一齊玩，輪到佢哋會自己行。", "Computer players are joining in. They move by themselves on their turn."], "stalemate": ["波子互相塞死，冇人可以再前進，就按距離排名次。", "The marbles are blocked and nobody can get closer, so places go by distance from home."]}, "clips": {"yue": {"intro": "71f5ef01", "start2": "041b0627", "start3": "4fa79181", "start4": "9d2a257f", "start5": "19211171", "start6": "9d86ed34", "turn_red": "25a41f6e", "skip_red": "249aefe8", "place_red_1": "253f5a8e", "place_red_2": "3a0d960f", "place_red_3": "b78e06a3", "place_red_4": "141e155c", "place_red_5": "c260889c", "place_red_6": "08d5b617", "turn_blue": "dc4968d2", "skip_blue": "b91308d9", "place_blue_1": "302b5ae1", "place_blue_2": "b7b30f9e", "place_blue_3": "907681c4", "place_blue_4": "bffb7338", "place_blue_5": "2f7680b2", "place_blue_6": "dadd42de", "turn_green": "c661be6f", "skip_green": "1a528543", "place_green_1": "162ae5c9", "place_green_2": "40742981", "place_green_3": "78b59ac8", "place_green_4": "f6d486b0", "place_green_5": "7e1ae868", "place_green_6": "6d004fad", "turn_yellow": "b9bc3491", "skip_yellow": "cfa74aab", "place_yellow_1": "22666585", "place_yellow_2": "7658fa33", "place_yellow_3": "63efb088", "place_yellow_4": "a8fe0626", "place_yellow_5": "c50d6c84", "place_yellow_6": "1b78b732", "turn_purple": "a31b3df8", "skip_purple": "1b21555a", "place_purple_1": "df2d9352", "place_purple_2": "6ac80a18", "place_purple_3": "40f9b313", "place_purple_4": "674d8a08", "place_purple_5": "445ce2ae", "place_purple_6": "cdfa331b", "turn_white": "04fe3c73", "skip_white": "c96d5a2e", "place_white_1": "e00e2c13", "place_white_2": "ba4c36f1", "place_white_3": "847955d9", "place_white_4": "872b0ba3", "place_white_5": "f24aff5f", "place_white_6": "dcc198a5", "jump2": "074f8504", "jump3": "ef5c40c6", "jump4": "e1661aae", "jump5": "c36cc190", "jump6": "0f2d5902", "jump7": "3f487ad9", "jump8": "fb8871b6", "jumpmany": "796ed3ea", "corner": "40b7d929", "over": "528b382b", "nomove": "ea177ab1", "undo": "ec64588d"}, "en": {"intro": "95133bbf", "start2": "8acda5e2", "start3": "17c80582", "start4": "522c9a84", "start5": "141a2371", "start6": "e8846d16", "turn_red": "89d9cc75", "skip_red": "4211feac", "place_red_1": "6f735fb4", "place_red_2": "bfa002b0", "place_red_3": "15775b36", "place_red_4": "d73a856f", "place_red_5": "881069fc", "place_red_6": "072a9703", "turn_blue": "0fb07514", "skip_blue": "e5d48e1b", "place_blue_1": "dd1cb20f", "place_blue_2": "a70cb5a2", "place_blue_3": "77e1e414", "place_blue_4": "eced3f9a", "place_blue_5": "366060db", "place_blue_6": "dc37ae44", "turn_green": "c12a95ca", "skip_green": "1b7e5790", "place_green_1": "1d23774f", "place_green_2": "bcf99eb3", "place_green_3": "309ea100", "place_green_4": "3e513942", "place_green_5": "97bff883", "place_green_6": "27f3d2bf", "turn_yellow": "9fdcaffa", "skip_yellow": "e897603b", "place_yellow_1": "7f623dba", "place_yellow_2": "466780c6", "place_yellow_3": "728d8ed6", "place_yellow_4": "d2abd378", "place_yellow_5": "145dd056", "place_yellow_6": "a991bdf2", "turn_purple": "bcf4ecb1", "skip_purple": "0c2549de", "place_purple_1": "ae2a9842", "place_purple_2": "749b02ff", "place_purple_3": "42ba86d4", "place_purple_4": "eab1e279", "place_purple_5": "261a6072", "place_purple_6": "f6dbad52", "turn_white": "1464d998", "skip_white": "9785ff4d", "place_white_1": "1536c078", "place_white_2": "503f90d4", "place_white_3": "a69350ff", "place_white_4": "02f9668b", "place_white_5": "ef5e2442", "place_white_6": "83385127", "jump2": "f46aaedf", "jump3": "c6352450", "jump4": "61f958a5", "jump5": "dd338727", "jump6": "28a699ea", "jump7": "b183923e", "jump8": "5125395a", "jumpmany": "a94dc77e", "corner": "dd0fd36c", "over": "e79ada97", "nomove": "4ab8762c", "undo": "e57e8acd"}}};
 // 波子棋 Chinese Checkers — game rules (no screen code here, so it can be tested on its own)
 const CC = (() => {
   const R = 4; // hexagon radius; star = 121 holes
@@ -194,7 +200,7 @@ const CC = (() => {
     const board = new Array(N).fill(-1);
     const players = SEATS[n].map((corner, p) => {
       cornerCells[corner].forEach(i => { board[i] = p; });
-      return { corner, target: (corner + 3) % 6, color: p, name: (opts.names && opts.names[p]) || '' };
+      return { corner, target: (corner + 3) % 6, color: p, name: (opts.names && opts.names[p]) || '', ai: (opts.ai && opts.ai[p]) || null };
     });
     return {
       n, players, board, turn: 0, places: new Array(n).fill(0), finishedCount: 0, over: false,
@@ -290,7 +296,12 @@ const CC = (() => {
     st.board[to] = p; st.board[from] = -1;
     st.moveNo++;
     st.lastMove = { from, to, path: moves.get(to), player: p };
+    st.lastBy = { ...(st0.lastBy || {}), [p]: { from, to } };
     st.justFinished = -1;
+    // count moves in a row where nobody gets closer to home (marbles can block each other for good)
+    const progress = distScore(st0, st0.board, p) - distScore(st, st.board, p) > 0.01;
+    st.stuck = progress ? 0 : (st0.stuck || 0) + 1;
+    st.stalemate = false;
     if (!st.places[p] && hasFinished(st, p)) {
       st.places[p] = ++st.finishedCount; st.justFinished = p;
     }
@@ -303,10 +314,69 @@ const CC = (() => {
       return st;
     }
     nextTurn(st);
+    // Blocked for good: after 10 moves per player still racing with no one moving closer, the game ends
+    // and the players still racing are ranked by how close they are to home.
+    if (!st.over && st.stuck >= 10 * left) {
+      const rest = st.places.map((x, q) => q).filter(q => !st.places[q]).sort((a, b) => distScore(st, st.board, a) - distScore(st, st.board, b));
+      rest.forEach(q => { st.places[q] = ++st.finishedCount; });
+      st.over = true; st.stalemate = true;
+    }
     return st;
   }
 
-  return { R, N, cells, at, nbr, DIRS, cornerCells, tip, hexDist, SEATS, COLORS, newGame, movesFor, allMoves, applyMove, hasFinished, jumpsFrom };
+  // ---------- computer players ----------
+  // How far player p still has to go: distance of every marble to the far tip of its target corner,
+  // plus extra weight on the marble furthest behind so nobody gets left at home.
+  // A marble outside the corner is measured to the nearest empty hole there, so the last ones head for a free hole.
+  const DIST = new Uint8Array(N * N);
+  for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) DIST[a * N + b] = hexDist(a, b);
+  function distScore(st, board, p) {
+    const tc = st.players[p].target, t = tip[tc];
+    const empty = cornerCells[tc].filter(i => board[i] < 0);
+    let sum = 0, max = 0;
+    for (let i = 0; i < N; i++) if (board[i] === p) {
+      let d;
+      if (cells[i].corner === tc || !empty.length) d = DIST[i * N + t] * 0.5;
+      else { d = 99; for (const e of empty) { const x = DIST[i * N + e]; if (x < d) d = x; } d += 2; }
+      sum += d; if (d > max) max = d;
+    }
+    return sum + 0.6 * max;
+  }
+  function gainOf(st, p, m, base) {
+    const b = st.board.slice(); b[m.to] = p; b[m.from] = -1;
+    return { gain: base - distScore(st, b, p), board: b };
+  }
+  // level 'easy': looks one move ahead and often settles for a so-so move.
+  // level 'hard': also looks at its own best follow-up move and avoids stepping back.
+  function aiMove(st, level, rnd = Math.random) {
+    const p = st.turn, moves = allMoves(st);
+    if (!moves.length) return null;
+    const base = distScore(st, st.board, p);
+    const last = st.lastBy && st.lastBy[p];
+    let scored = moves.map(m => { const { gain, board } = gainOf(st, p, m, base); return { m, gain, board, score: gain }; });
+    if (level === 'hard') {
+      scored.sort((a, b) => b.gain - a.gain);
+      scored = scored.slice(0, 24); // only look deeper at the promising moves, so it stays quick on the iPad
+      for (const x of scored) {
+        const st2 = { ...st, board: x.board, over: false };
+        const base2 = distScore(st, x.board, p);
+        let best2 = 0;
+        for (const m2 of allMoves(st2, p)) { const g = gainOf(st2, p, m2, base2).gain; if (g > best2) best2 = g; }
+        x.score += 0.55 * best2;
+        if (last && x.m.from === last.to && x.m.to === last.from) x.score -= 3; // don't just undo the last move
+        x.score += rnd() * 0.25;
+      }
+    } else for (const x of scored) x.score += x.gain > 0 ? rnd() * (x.gain > 2.5 ? 0.6 : 1.6) : -1 + rnd() * 0.5; // never prefers a sideways move over real progress
+    scored.sort((a, b) => b.score - a.score);
+    if (level !== 'hard') {
+      // easy: one time in three take any move that still goes forward
+      const fwd = scored.filter(x => x.gain > 0);
+      if (fwd.length && rnd() < 0.33) return fwd[Math.floor(rnd() * fwd.length)].m;
+    }
+    return scored[0].m;
+  }
+
+  return { R, N, cells, at, nbr, DIRS, cornerCells, tip, hexDist, SEATS, COLORS, newGame, movesFor, allMoves, applyMove, hasFinished, jumpsFrom, aiMove, distScore };
 })();
 if (typeof module !== 'undefined') module.exports = CC;
 
@@ -321,7 +391,7 @@ if (typeof module !== 'undefined') module.exports = CC;
   const SAVE = 'cc-game-v1', PREFS = 'cc-prefs-v1';
 
   let st = null, history = [], selected = -1, moves = new Map(), busy = false, rot = 0;
-  let prefs = { n: 2, names: [], longJump: false, stayInTarget: true, autoTurn: false, sound: true, voice: 'yue', mute: false, hints: true };
+  let prefs = { n: 2, names: [], kinds: [], longJump: false, stayInTarget: true, autoTurn: false, sound: true, voice: 'yue', mute: false, hints: true };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS) || '{}')); } catch (e) {}
   const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch (e) {} };
   const saveGame = () => { try { localStorage.setItem(SAVE, JSON.stringify({ st, history: history.slice(-60), rot })); } catch (e) {} };
@@ -333,7 +403,8 @@ if (typeof module !== 'undefined') module.exports = CC;
     return e;
   };
   const color = p => CC.COLORS[st.players[p].color];
-  const pname = p => st.players[p].name || `玩家 ${p + 1} Player ${p + 1}`;
+  const isAI = p => !!(st && st.players[p] && st.players[p].ai);
+  const pname = p => st.players[p].name || (isAI(p) ? `🤖 電腦${color(p).zh}色${st.players[p].ai === 'hard' ? '（進階）' : '（簡單）'}` : `玩家 ${p + 1} Player ${p + 1}`);
   const swatch = p => `<span class="sw" style="--c:${color(p).hex}"></span>`;
 
   // ---------- sound ----------
@@ -416,7 +487,7 @@ if (typeof module !== 'undefined') module.exports = CC;
     if ('fetch' in window && location.protocol.startsWith('http')) setTimeout(go, 2000);
   }
   // each player's first turn in a game says what to do; after that just whose turn it is
-  const turnKey = p => (st && st.moveNo < st.n ? 'turnhint_' : 'turn_') + color(p).id;
+  const turnKey = p => (isAI(p) ? 'cpu_turn_' : st && st.moveNo < st.n ? 'turnhint_' : 'turn_') + color(p).id;
   let guided = new Set(), almostSaid = new Set();
   const resetGuide = () => { guided = new Set(); almostSaid = new Set(); };
   function setHintBtn() {
@@ -532,7 +603,7 @@ if (typeof module !== 'undefined') module.exports = CC;
     if (selected >= 0) {
       const [x, y] = pos(selected);
       el('circle', { cx: x, cy: y, r: 0.5, fill: 'none', stroke: '#111', 'stroke-width': 0.07, class: 'selring' }, gFx);
-      if (prefs.hints) for (const [to, path] of moves) {
+      if (prefs.hints && !isAI(st.turn)) for (const [to, path] of moves) {
         const [tx, ty] = pos(to);
         el('circle', { cx: tx, cy: ty, r: 0.33, fill: color(st.turn).hex, 'fill-opacity': 0.7, stroke: '#fff', 'stroke-width': 0.09, class: 'dest' + (path.length > 2 ? ' jump' : '') }, gFx);
       }
@@ -592,7 +663,7 @@ if (typeof module !== 'undefined') module.exports = CC;
     rotAnim = requestAnimationFrame(f);
   }
   function faceCurrent() {
-    if (!prefs.autoTurn || st.over) return;
+    if (!prefs.autoTurn || st.over || isAI(st.turn)) return;
     // rotate so the current player's home corner is at the bottom (corner 3)
     const want = (3 - st.players[st.turn].corner) * 60;
     let d = ((want - rot) % 360 + 540) % 360 - 180; // shortest way round
@@ -604,6 +675,7 @@ if (typeof module !== 'undefined') module.exports = CC;
     e.preventDefault();
     unlockAudio();
     if (busy || st.over) return;
+    if (isAI(st.turn)) { toast(`🤖 ${pname(st.turn)} 諗緊… · Computer is thinking…`); return; }
     const i = +e.target.dataset.i;
     if (Number.isNaN(i)) return;
     if (selected >= 0 && moves.has(i)) return doMove(selected, i);
@@ -677,6 +749,28 @@ if (typeof module !== 'undefined') module.exports = CC;
     requestAnimationFrame(step);
   }
 
+  // ---------- computer turns ----------
+  let aiTimer = 0;
+  const dialogsOpen = () => [...document.querySelectorAll('dialog')].some(d => d.open);
+  function scheduleAI(delay) {
+    clearTimeout(aiTimer);
+    if (!st || st.over || !isAI(st.turn)) return;
+    const wait = window.CC_FAST ? 5 : (delay ?? 1100);
+    aiTimer = setTimeout(() => {
+      if (!st || st.over || !isAI(st.turn) || busy) return;
+      if (dialogsOpen()) { scheduleAI(800); return; } // paused while a menu is open
+      const m = CC.aiMove(st, st.players[st.turn].ai);
+      if (!m) return;
+      // show which marble it picked, then move it
+      selected = m.from; moves = CC.movesFor(st, m.from); render();
+      setTimeout(() => {
+        if (!st || st.over || busy || selected !== m.from) return;
+        doMove(m.from, m.to);
+      }, window.CC_FAST ? 1 : 650);
+    }, wait);
+  }
+  window.addEventListener('pageshow', () => scheduleAI());
+
   function afterMove() {
     const lm = st.lastMove, lines = [];
     if (st.justFinished >= 0) lines.push(`place_${color(st.justFinished).id}_${st.places[st.justFinished]}`);
@@ -687,6 +781,7 @@ if (typeof module !== 'undefined') module.exports = CC;
       if (gaps === 1) { almostSaid.add(lm.player); lines.push('almost_' + color(lm.player).id); }
     }
     (st.skipped || []).forEach(p => lines.push('skip_' + color(p).id));
+    if (st.over && st.stalemate) lines.push('stalemate');
     if (st.over) {
       // say who came last too, then game over
       const last = st.places.indexOf(st.n);
@@ -699,8 +794,10 @@ if (typeof module !== 'undefined') module.exports = CC;
       fanfare();
     }
     if (st.skipped && st.skipped.length) st.skipped.forEach(p => toast(`${pname(p)} 冇棋可行，跳過 · No move, skipped`, 2600));
+    if (st.over && st.stalemate) toast('波子互相塞死，冇人可以再前進，按距離排名 · Marbles are blocked, so places go by distance from home', 4200);
     if (st.over) { fanfare(); setTimeout(showResults, 700); return; }
     faceCurrent();
+    scheduleAI(st.justFinished >= 0 ? 2200 : undefined);
   }
   function fanfare() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tick(f, 0.14, 0.1), i * 110)); }
 
@@ -714,8 +811,11 @@ if (typeof module !== 'undefined') module.exports = CC;
   // ---------- buttons ----------
   $('#undo').onclick = () => {
     if (!history.length || busy) return;
-    st = history.pop(); selected = -1; moves = new Map();
-    render(); saveGame(); faceCurrent(); tick(330); say(['undo', turnKey(st.turn)], true);
+    clearTimeout(aiTimer);
+    st = history.pop();
+    if (st.players.some(pl => !pl.ai)) while (isAI(st.turn) && history.length) st = history.pop();
+    selected = -1; moves = new Map();
+    render(); saveGame(); faceCurrent(); tick(330); say(['undo', turnKey(st.turn)], true); scheduleAI(1500);
   };
   $('#flip').onclick = () => { setRotation(rot + 180); saveGame(); };
   $('#hintBtn').onclick = () => { unlockAudio(); setHints(!prefs.hints); };
@@ -737,8 +837,11 @@ if (typeof module !== 'undefined') module.exports = CC;
     CC.SEATS[prefs.n].forEach((corner, p) => {
       const c = CC.COLORS[p];
       const row = document.createElement('label'); row.className = 'nm';
-      row.innerHTML = `<span class="sw" style="--c:${c.hex}"></span><span class="cz">${c.zh}<small>${c.en}</small></span><input maxlength="14" placeholder="玩家 ${p + 1} Player ${p + 1}" value="${esc(prefs.names[p] || '')}"><span class="seat">${seatsZh[corner]}</span>`;
+      const kind = prefs.kinds[p] || 'human';
+      row.innerHTML = `<span class="sw" style="--c:${c.hex}"></span><span class="cz">${c.zh}<small>${c.en}</small></span><input maxlength="14" placeholder="${kind === 'human' ? `玩家 ${p + 1} Player ${p + 1}` : `電腦 Computer`}" value="${esc(prefs.names[p] || '')}"><span class="who">${
+        [['human', '👤', '人'], ['easy', '🤖', '簡單'], ['hard', '🤖', '進階']].map(([k, ic, zh]) => `<button type="button" data-k="${k}" class="${k === kind ? 'on' : ''}">${ic}<small>${zh}</small></button>`).join('')}</span><span class="seat">${seatsZh[corner]}</span>`;
       row.querySelector('input').oninput = e => { prefs.names[p] = e.target.value.trim(); savePrefs(); };
+      row.querySelectorAll('.who button').forEach(b => b.onclick = e => { e.preventDefault(); prefs.kinds[p] = b.dataset.k; savePrefs(); renderSetup(); });
       box.appendChild(row);
     });
     $('#optLong').checked = prefs.longJump; $('#optStay').checked = prefs.stayInTarget;
@@ -765,17 +868,20 @@ if (typeof module !== 'undefined') module.exports = CC;
   $('#listenBtn').onclick = () => { unlockAudio(); if (prefs.voice === 'off' || prefs.mute) { prefs.mute = false; if (prefs.voice === 'off') prefs.voice = 'yue'; savePrefs(); setMuteBtn(); } say('intro', true); };
   $('#rules').addEventListener('close', () => stopVoice());
   $('#start').onclick = () => {
-    st = CC.newGame(prefs.n, { names: prefs.names.slice(0, prefs.n), longJump: prefs.longJump, stayInTarget: prefs.stayInTarget });
+    st = CC.newGame(prefs.n, { names: prefs.names.slice(0, prefs.n), longJump: prefs.longJump, stayInTarget: prefs.stayInTarget,
+      ai: Array.from({ length: prefs.n }, (_, p) => (prefs.kinds[p] && prefs.kinds[p] !== 'human') ? prefs.kinds[p] : null) });
     history = []; selected = -1; moves = new Map(); resetGuide();
     setRotation(0, false);
     $('#setup').close(); render(); saveGame(); faceCurrent(); tick(660);
     unlockAudio(); prefetchClips();
-    say([...(prefs.firstGameDone ? [] : ['intro']), 'start' + prefs.n, prefs.hints ? 'hints_on' : 'hints_off', turnKey(0)], true);
+    const anyAI = st.players.some(pl => pl.ai), anyHuman = st.players.some(pl => !pl.ai);
+    say([...(prefs.firstGameDone ? [] : ['intro']), 'start' + prefs.n, ...(anyAI ? ['cpu_intro'] : []), ...(anyHuman ? [prefs.hints ? 'hints_on' : 'hints_off'] : []), turnKey(0)], true);
     if (!prefs.firstGameDone) { prefs.firstGameDone = true; savePrefs(); }
+    scheduleAI();
   };
   $('#resume').onclick = () => {
     // options that only change behaviour, not the board, apply straight away
-    $('#setup').close(); faceCurrent(); unlockAudio(); say(['resume', turnKey(st.turn)], true);
+    $('#setup').close(); faceCurrent(); unlockAudio(); say(['resume', turnKey(st.turn)], true); scheduleAI();
   };
 
   function showResults() {
@@ -802,7 +908,7 @@ if (typeof module !== 'undefined') module.exports = CC;
     history = []; render(); saved = null;
   } else if (saved && saved.st && saved.st.board && saved.st.board.length === CC.N) {
     st = saved.st; history = saved.history || []; render(); setRotation(saved.rot || 0, false);
-    if (st.over) openSetup(false);
+    if (st.over) openSetup(false); else scheduleAI(1500);
   } else if (!st) {
     st = CC.newGame(prefs.n); render(); openSetup(false);
   }
@@ -810,7 +916,7 @@ if (typeof module !== 'undefined') module.exports = CC;
   document.addEventListener('gesturestart', e => e.preventDefault());
   document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.__cc = { get st() { return st; }, get busy() { return busy; }, doMove: (a, b) => { moves = CC.movesFor(st, a); doMove(a, b); } };
+  window.__cc = { get st() { return st; }, get busy() { return busy; }, isAI, doMove: (a, b) => { moves = CC.movesFor(st, a); doMove(a, b); } };
 })();
 
 </script>
