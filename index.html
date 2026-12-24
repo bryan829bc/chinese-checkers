@@ -80,6 +80,16 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
 #rules ul { padding-left: 20px; margin: 6px 0; } #rules li { margin: 6px 0; line-height: 1.45; } #rules .en { color: #7a6a58; display: block; font-size: 14px; }
 #resultList { list-style: none; padding: 0; font-size: 20px; } #resultList li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #e6dccb; }
 #resultList .en { color: #7a6a58; }
+#results { max-height: 94vh; overflow-y: auto; }
+#analysis h3 { margin: 14px 0 6px; font-size: 18px; }
+#highlights { margin: 0 0 8px; padding-left: 20px; font-size: 15px; line-height: 1.45; } #highlights small { color: #7a6a58; }
+#analysis .tw { overflow-x: auto; }
+#analysis table { width: 100%; border-collapse: collapse; font-size: 15px; }
+#analysis th { font-weight: 600; font-size: 13px; text-align: center; padding: 4px; color: #5a4a38; } #analysis th small { display: block; font-weight: 400; font-size: 11px; color: #7a6a58; }
+#analysis td { text-align: center; padding: 5px 4px; border-top: 1px solid #eee3d2; white-space: nowrap; } #analysis td:first-child { text-align: left; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+#analysis td b { font-size: 17px; }
+#moreStats { margin: 8px 0 4px; padding: 6px 14px; font-size: 15px; }
+#results.many #resultList li { padding: 4px 0; } #results.many #resultList { font-size: 17px; }
 #resultList .who { flex: 1; min-width: 0; }
 #resultList .steps { text-align: right; font-size: 16px; white-space: nowrap; } #resultList .steps b { font-size: 20px; }
 #resultList .steps small { display: block; font-size: 12px; color: #7a6a58; }
@@ -150,6 +160,14 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
   <h2>🏁 完場 <small>Game over</small></h2>
   <ol id="resultList"></ol>
   <p class="hint">總共 <span id="moveCount"></span> 步 · moves in total。每人行一次算一步，連跳幾下都係一步 · One turn is one move, however many hops.</p>
+  <section id="analysis" hidden>
+    <h3>📊 今局分析 <span class="en">How the game went</span></h3>
+    <ul id="highlights"></ul>
+    <div class="tw"><table id="statTable"></table></div>
+    <button id="moreStats" type="button">更多分析 ▾ <small>More</small></button>
+    <div class="tw" id="statMoreWrap" hidden><table id="statMore"></table>
+    <p class="hint">前進 = 行近自己對角嘅頂幾多格。搭橋 = 人哋跳過你嘅波子。 · Rows gained = rows closer to your target corner's tip. A bridge = someone jumping over your marble.</p></div>
+  </section>
   <div class="row"><button id="newSetup">新設定<small>New setup</small></button><button id="again" class="primary">再玩一局<small>Play again</small></button></div>
 </dialog>
 
@@ -213,6 +231,7 @@ const CC = (() => {
       n, players, board, turn: 0, places: new Array(n).fill(0), finishedCount: 0, over: false,
       movesBy: new Array(n).fill(0), finishMoves: new Array(n).fill(0), // turns each player has taken; turns used to finish
       moveNo: 0, lastMove: null, skipped: [],
+      log: '', // every move from the start, 4 characters each (from, to), so the end-of-game analysis can replay the game
       opts: { longJump: !!opts.longJump, stayInTarget: opts.stayInTarget !== false }
     };
   }
@@ -317,6 +336,7 @@ const CC = (() => {
     st.movesBy = st0.movesBy ? st0.movesBy.slice() : null;
     st.finishMoves = st0.finishMoves ? st0.finishMoves.slice() : null;
     if (st.movesBy) st.movesBy[p]++;
+    st.log = typeof st0.log === 'string' ? st0.log + from.toString(36).padStart(2, '0') + to.toString(36).padStart(2, '0') : null;
     st.lastMove = { from, to, path: moves.get(to), player: p };
     st.lastBy = { ...(st0.lastBy || {}), [p]: { from, to } };
     st.justFinished = -1;
@@ -402,7 +422,49 @@ const CC = (() => {
     return scored[0].m;
   }
 
-  return { R, N, cells, at, nbr, DIRS, cornerCells, tip, hexDist, SEATS, COLORS, newGame, movesFor, allMoves, applyMove, hasFinished, jumpsFrom, aiMove, distScore };
+
+  // ---------- end-of-game analysis ----------
+  // Replays the game from its move log and counts, for each player, only what the moves actually show.
+  // A game that has no log (saved by an older version) gets no analysis.
+  function midOf(a, b) {
+    const q = cells[a].q + cells[b].q, r = cells[a].r + cells[b].r;
+    return q % 2 || r % 2 ? -1 : at(q / 2, r / 2);
+  }
+  function analyse(st) {
+    if (typeof st.log !== 'string' || st.log.length !== st.moveNo * 4) return null;
+    let s = newGame(st.n, { names: st.players.map(x => x.name), ai: st.players.map(x => x.ai), longJump: st.opts.longJump, stayInTarget: st.opts.stayInTarget });
+    const P = st.players.map(() => ({ moves: 0, jumps: 0, steps: 0, maxHops: 0, maxAt: 0, gain: 0, back: 0, side: 0, given: 0, used: 0, firstHome: 0, finishAt: 0 }));
+    const start = s.players.map((x, p) => distScore(s, s.board, p));
+    let leader = -1, changes = 0, leadFrom = 0;
+    for (let i = 0; i < st.log.length; i += 4) {
+      const from = parseInt(st.log.substr(i, 2), 36), to = parseInt(st.log.substr(i + 2, 2), 36);
+      const p = s.board[from]; if (p < 0 || p !== s.turn) return null;
+      const path = movesFor(s, from).get(to); if (!path) return null;
+      const x = P[p], b = s.board.slice(); b[from] = -1;
+      const jump = hexDist(path[0], path[1]) > 1, hops = path.length - 1;
+      x.moves++;
+      if (jump) {
+        x.jumps++;
+        if (hops > x.maxHops) { x.maxHops = hops; x.maxAt = s.moveNo + 1; }
+        // every marble jumped over is a "bridge"; a bridge from another player's marble counts for both
+        for (let k = 0; k + 1 < path.length; k++) { const m = midOf(path[k], path[k + 1]); if (m >= 0 && b[m] >= 0 && b[m] !== p) { P[b[m]].given++; x.used++; } }
+      } else x.steps++;
+      const t = tip[s.players[p].target], g = hexDist(from, t) - hexDist(to, t);
+      x.gain += g; if (g < 0) x.back++; else if (g === 0) x.side++;
+      s = applyMove(s, from, to);
+      if (!x.firstHome && cornerCells[s.players[p].target].some(j => s.board[j] === p)) x.firstHome = x.moves;
+      if (s.justFinished === p) x.finishAt = x.moves;
+      // who is ahead, checked once a round so a lead has to hold for a round to count: share of the journey done (finished players first, by place)
+      if (s.moveNo % st.n && !s.over) continue;
+      const share = q => s.places[q] ? 10 - s.places[q] * 0.01 : (start[q] - distScore(s, s.board, q)) / (start[q] || 1);
+      let top = 0; for (let q = 1; q < st.n; q++) if (share(q) > share(top) + 1e-9) top = q;
+      if (leader >= 0 && share(top) <= share(leader) + 1e-9) top = leader; // a tie keeps the leader
+      if (top !== leader) { if (leader >= 0 && s.moveNo > 2 * st.n) changes++; leader = top; leadFrom = s.moveNo; }
+    }
+    return { players: P, leader, changes, leadFrom: leadFrom <= 2 * st.n ? 1 : leadFrom, moves: s.moveNo };
+  }
+
+  return { R, N, cells, at, nbr, DIRS, cornerCells, tip, hexDist, SEATS, COLORS, newGame, movesFor, allMoves, applyMove, hasFinished, jumpsFrom, aiMove, distScore, analyse };
 })();
 if (typeof module !== 'undefined') module.exports = CC;
 
@@ -1099,8 +1161,39 @@ if (typeof module !== 'undefined') module.exports = CC;
     };
     $('#resultList').innerHTML = order.map(p => `<li>${medal(st.places[p])} ${swatch(p)} <span class="who"><b>${esc(pname(p))}</b> <span class="en">${color(p).zh} ${color(p).en}</span></span>${steps(p)}</li>`).join('');
     $('#moveCount').textContent = st.moveNo;
+    renderAnalysis();
+    $('#results').classList.toggle('many', st.n >= 5);
     $('#results').showModal();
   }
+
+  // the analysis under the results: a few highlights, a short table, and more on a tap
+  function renderAnalysis() {
+    let A = null; try { A = CC.analyse(st); } catch (e) { A = null; }
+    $('#analysis').hidden = !A;
+    if (!A) return;
+    const P = A.players, all = st.players.map((x, p) => p), nm = p => `${swatch(p)}<b>${esc(pname(p))}</b>`;
+    const avg = p => P[p].moves ? (P[p].gain / P[p].moves).toFixed(1) : '0.0';
+    const pick = f => { let b = -1; for (const p of all) if (f(p) > 0 && (b < 0 || f(p) > f(b))) b = p; return b; };
+    const H = [];
+    const lj = pick(p => P[p].maxHops);
+    if (lj >= 0) H.push(`全場最長連跳：${nm(lj)} 一口氣跳咗 <b>${P[lj].maxHops}</b> 下（全局第 ${P[lj].maxAt} 步） <small>Longest jump chain: ${P[lj].maxHops} hops, move ${P[lj].maxAt}</small>`);
+    const fast = pick(p => P[p].moves ? P[p].gain / P[p].moves : 0);
+    if (fast >= 0) H.push(`平均行得最遠：${nm(fast)}，每步前進 <b>${avg(fast)}</b> 格 <small>Most rows gained per move</small>`);
+    const br = pick(p => P[p].given);
+    if (br >= 0) H.push(`最多人借橋：${nm(br)}，啲波子俾人跳過 <b>${P[br].given}</b> 次 <small>Most bridges given to others</small>`);
+    if (A.leader >= 0) H.push(A.changes
+      ? `領先位換咗 <b>${A.changes}</b> 次，${nm(A.leader)} 由全局第 ${A.leadFrom} 步開始領先到完場 <small>The lead changed ${A.changes} times; this player led from move ${A.leadFrom} to the end</small>`
+      : `${nm(A.leader)} 由頭帶到尾 <small>Led from start to finish</small>`);
+    $('#highlights').innerHTML = H.map(h => `<li>${h}</li>`).join('');
+    const order = all.slice().sort((a, b) => st.places[a] - st.places[b]);
+    const head = cols => `<tr><th></th>${cols.map(c => `<th>${c}</th>`).join('')}</tr>`;
+    $('#statTable').innerHTML = head(['最長連跳<small>Longest chain</small>', '每步前進<small>Rows per move</small>', '跳 ／ 行一格<small>Jumps / steps</small>']) +
+      order.map(p => `<tr><td>${nm(p)}</td><td><b>${P[p].maxHops}</b> 下</td><td><b>${avg(p)}</b> 格</td><td>${P[p].jumps} ／ ${P[p].steps}</td></tr>`).join('');
+    $('#statMore').innerHTML = head(['倒退或打橫<small>Back or sideways</small>', '搭橋俾人<small>Bridges given</small>', '借人哋橋<small>Bridges used</small>', '第一粒入角<small>First marble home, own move no.</small>']) +
+      order.map(p => `<tr><td>${nm(p)}</td><td>${P[p].back + P[p].side} 步</td><td>${P[p].given} 次</td><td>${P[p].used} 次</td><td>${P[p].firstHome ? `第 ${P[p].firstHome} 步` : '—'}</td></tr>`).join('');
+    $('#statMoreWrap').hidden = true; $('#moreStats').innerHTML = '更多分析 ▾ <small>More</small>';
+  }
+  $('#moreStats').onclick = () => { const w = $('#statMoreWrap'); w.hidden = !w.hidden; $('#moreStats').innerHTML = w.hidden ? '更多分析 ▾ <small>More</small>' : '收埋 ▴ <small>Less</small>'; };
   $('#again').onclick = () => { $('#results').close(); $('#start').onclick(); };
   $('#newSetup').onclick = () => { $('#results').close(); openSetup(false); };
 
