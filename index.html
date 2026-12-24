@@ -502,7 +502,36 @@ if (typeof module !== 'undefined') module.exports = CC;
   // only starts from a tap. So: (1) ask Safari for a "playback" audio session where it can, (2) start
   // and resume the audio engine on every tap, (3) if the engine still isn't running, play the same
   // sounds as short WAV files through <audio> elements, which silent mode doesn't stop.
-  let actx = null, master = null, noiseBuf = null;
+  // Marble-on-wood knock, made from a few wooden "ring" tones that die away fast, struck by a very short tap,
+  // plus a tiny bright click of glass. A landing marble bounces: hits come closer together and quieter.
+  const KNOCK = {
+    A: { modes: [[190, .9, .030], [430, 1, .020], [880, .6, .013], [1560, .35, .008], [2650, .2, .005]], glass: .25, bounces: [[0, 1], [.062, .42], [.104, .16]] },
+    B: { modes: [[330, .7, .018], [780, 1, .014], [1420, .7, .010], [2350, .45, .006], [3700, .25, .004]], glass: .35, bounces: [[0, 1], [.055, .38], [.092, .14]] },
+    C: { modes: [[240, .9, .024], [560, 1, .017], [1100, .55, .011], [1900, .3, .007], [3100, .18, .004]], glass: .2, bounces: [[0, 1], [.085, .72]] }
+  };
+  function knockSamples(preset, kind, sr, seed) {
+    let s = seed || 1; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const P = KNOCK[preset], hop = kind === 'hop';
+    const hits = hop ? [[0, .6], [.045, .18]] : P.bounces;
+    const len = Math.floor(sr * ((hits[hits.length - 1][0]) + .09)), d = new Float32Array(len);
+    const tune = 1 + (rnd() - .5) * .06; // each marble and spot on the board sounds a little different
+    for (const [t0, amp] of hits) {
+      const i0 = Math.floor(t0 * sr);
+      for (const [f, a, tau] of P.modes) {
+        const ff = f * tune * (1 + (rnd() - .5) * .02), ph = rnd() * .3, n = Math.min(len - i0, Math.floor(tau * 7 * sr));
+        for (let i = 0; i < n; i++) { const t = i / sr; d[i0 + i] += amp * a * Math.exp(-t / tau) * Math.sin(2 * Math.PI * ff * t + ph) * Math.min(1, t * sr / 6); }
+      }
+      // glass click: two high, very short rings and a breath of noise
+      const g = P.glass * amp * (hop ? .8 : 1);
+      for (let i = 0; i < Math.floor(.012 * sr) && i0 + i < len; i++) { const t = i / sr;
+        d[i0 + i] += g * (Math.exp(-t / .0025) * Math.sin(2 * Math.PI * 5400 * t) + .6 * Math.exp(-t / .0018) * Math.sin(2 * Math.PI * 8200 * t) + .5 * (rnd() * 2 - 1) * Math.exp(-t / .0008)); }
+    }
+    let pk = 0; for (const v of d) pk = Math.max(pk, Math.abs(v));
+    const top = hop ? .7 : .95; for (let i = 0; i < len; i++) d[i] = d[i] / (pk || 1) * top;
+    return d;
+  }
+  const SFX_PRESET = 'C'; // the knock Bryan picked on the sound test page
+  let actx = null, master = null, webBufs = null, sfxSeed = 1;
   const sfxOn = () => prefs.sfx !== false;
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
   function ctx() {
@@ -520,20 +549,8 @@ if (typeof module !== 'undefined') module.exports = CC;
   const wake = () => { ctx(); if (actx && actx.state === 'running' && !actx._primed) { try { const b = actx.createBuffer(1, 1, 22050), s0 = actx.createBufferSource(); s0.buffer = b; s0.connect(actx.destination); s0.start(0); actx._primed = true; } catch (e) {} } };
   ['pointerdown', 'touchend', 'click'].forEach(ev => document.addEventListener(ev, wake, true));
   // the same two sounds as WAV files, for <audio> playback
-  function wavURL(kind, silent) {
-    const sr = 22050, n = Math.floor(sr * (silent ? 0.05 : 0.16)), d = new Float32Array(n);
-    if (!silent) {
-      const hop = kind === 'hop', f0 = hop ? 1300 : 850, dec = hop ? 0.07 : 0.12;
-      let ph = 0, y1 = 0, y2 = 0; const fc = hop ? 4200 : 2600, r = 0.93, cw = 2 * r * Math.cos(2 * Math.PI * fc / sr);
-      for (let i = 0; i < n; i++) {
-        const t = i / sr, f = f0 * Math.pow(0.55, Math.min(t, 0.07) / 0.07); ph += f / sr;
-        const tri = 4 * Math.abs(ph - Math.floor(ph + 0.5)) - 1, env = Math.exp(-t / dec * 5);
-        const nz = t < 0.05 ? (Math.random() * 2 - 1) * Math.pow(1 - t / 0.05, 3) : 0;
-        const y = nz + cw * y1 - r * r * y2; y2 = y1; y1 = y;
-        d[i] = tri * env * 0.8 + y * 0.12;
-      }
-      let pk = 0; for (const v of d) pk = Math.max(pk, Math.abs(v)); for (let i = 0; i < n; i++) d[i] = d[i] / (pk || 1) * (hop ? 0.75 : 0.95);
-    }
+  function wavURL(kind, silent, seed) {
+    const sr = 22050, d = silent ? new Float32Array(Math.floor(sr * 0.05)) : knockSamples(SFX_PRESET, kind, sr, seed || 3), n = d.length;
     const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf), w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
     w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
     v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
@@ -543,7 +560,7 @@ if (typeof module !== 'undefined') module.exports = CC;
   let sfxEls = null, sfxNext = { hop: 0, land: 0 };
   function sfxPool() {
     if (sfxEls) return sfxEls;
-    const urls = { hop: wavURL('hop'), land: wavURL('land'), quiet: wavURL('', true) };
+    const urls = { hop: wavURL('hop', false, 5), land: wavURL('land', false, 9), quiet: wavURL('', true) };
     sfxEls = { hop: [0, 1, 2].map(() => new Audio()), land: [0, 1].map(() => new Audio()), urls };
     return sfxEls;
   }
@@ -559,21 +576,14 @@ if (typeof module !== 'undefined') module.exports = CC;
     try { if (!el.src || el.src === P.urls.quiet) el.src = P.urls[kind]; el.currentTime = 0; const pr = el.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {}
   }
   function playWeb(a, kind) {
-    const t = a.currentTime, duck = vBusy ? 0.8 : 1, out = master || a.destination;
-    const vol = (kind === 'hop' ? 0.5 : 0.75) * duck;
-    // the knock: a short falling tone
-    const o = a.createOscillator(), g = a.createGain();
-    o.type = 'triangle';
-    const f0 = kind === 'hop' ? 1250 + Math.random() * 120 : 820 + Math.random() * 60;
-    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.55, t + 0.07);
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + (kind === 'hop' ? 0.07 : 0.12));
-    o.connect(g).connect(out); o.start(t); o.stop(t + 0.14);
-    // the click of glass on wood: a very short burst of filtered noise
-    if (!noiseBuf) { noiseBuf = a.createBuffer(1, Math.floor(a.sampleRate * 0.05), a.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3); }
-    const nsrc = a.createBufferSource(), bp = a.createBiquadFilter(), ng = a.createGain();
-    nsrc.buffer = noiseBuf; bp.type = 'bandpass'; bp.frequency.value = kind === 'hop' ? 4200 : 2600; bp.Q.value = 1.2;
-    ng.gain.setValueAtTime(vol * 0.9, t);
-    nsrc.connect(bp).connect(ng).connect(out); nsrc.start(t);
+    if (!webBufs || webBufs.sr !== a.sampleRate) {
+      webBufs = { sr: a.sampleRate };
+      for (const k of ['hop', 'land']) webBufs[k] = [1, 2, 3, 4].map(i => { const d = knockSamples(SFX_PRESET, k, a.sampleRate, i * 7919 + (k === 'hop' ? 13 : 0)), buf = a.createBuffer(1, d.length, a.sampleRate); buf.getChannelData(0).set(d); return buf; });
+    }
+    const list = webBufs[kind], src = a.createBufferSource(), g = a.createGain();
+    src.buffer = list[(sfxSeed = (sfxSeed * 16807) % 2147483647) % list.length];
+    g.gain.value = vBusy ? 0.85 : 1;
+    src.connect(g).connect(master || a.destination); src.start();
   }
   // Web Audio when Safari gave us a playback session (silent mode can't mute it) or on other devices;
   // otherwise, or when the engine isn't running, the WAV files.
