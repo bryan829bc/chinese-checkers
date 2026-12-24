@@ -70,6 +70,8 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
 .nm .who button.on { background: #2b2118; color: #fff; border-color: #2b2118; } .nm .who button.on small { color: #d8c8b0; }
 .nm .who button small { font-size: 10px; }
 @media (max-width: 640px) { .nm .seat { display: none; } }
+.sndrow { display: flex; align-items: center; gap: 10px; margin: -2px 0 6px 36px; font-size: 13px; opacity: .85; }
+.sndrow button { padding: 6px 12px; font-size: 15px; }
 .opt { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; font-size: 16px; }
 .opt input { width: 24px; height: 24px; flex: none; margin-top: 1px; accent-color: #c8202a; }
 .opt small { display: block; color: #7a6a58; font-size: 13px; }
@@ -78,6 +80,9 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
 #rules ul { padding-left: 20px; margin: 6px 0; } #rules li { margin: 6px 0; line-height: 1.45; } #rules .en { color: #7a6a58; display: block; font-size: 14px; }
 #resultList { list-style: none; padding: 0; font-size: 20px; } #resultList li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #e6dccb; }
 #resultList .en { color: #7a6a58; }
+#resultList .who { flex: 1; min-width: 0; }
+#resultList .steps { text-align: right; font-size: 16px; white-space: nowrap; } #resultList .steps b { font-size: 20px; }
+#resultList .steps small { display: block; font-size: 12px; color: #7a6a58; }
 @media (max-width: 900px) { #turnName .en { display: none; } }
 @media (max-width: 800px) { .btns { gap: 5px; } .btns button { padding: 8px 8px; font-size: 15px; min-width: 44px; } #turnName { font-size: 18px; } #bottomBar { padding: 8px 10px; gap: 6px; } }
 @media (orientation: landscape) and (max-height: 820px) {
@@ -120,6 +125,7 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
   <label class="opt"><input type="checkbox" id="optStay"><span>入咗對角唔可以再出<small>A marble that reaches its target corner stays in it</small></span></label>
   <label class="opt"><input type="checkbox" id="optLong"><span>鏡像長跳<small>Long jumps: jump a marble far away if the line is clear on both sides</small></span></label>
   <label class="opt"><input type="checkbox" id="optSound"><span>波子聲效<small>Marble sounds when marbles hop and land</small></span></label>
+  <div class="sndrow"><button id="testSound" type="button">▶ 試聲 <small>Test sound</small></button><span id="testSoundNote"></span></div>
   <p class="hint">規則設定喺開新局先生效 · Rule options take effect when you start a new game.</p>
   <div class="row"><button id="resume">繼續呢局<small>Back to game</small></button><button id="start" class="primary">開始新局<small>Start new game</small></button></div>
 </dialog>
@@ -143,12 +149,12 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
 <dialog id="results">
   <h2>🏁 完場 <small>Game over</small></h2>
   <ol id="resultList"></ol>
-  <p class="hint">總共 <span id="moveCount"></span> 步 · moves in total</p>
+  <p class="hint">總共 <span id="moveCount"></span> 步 · moves in total。每人行一次算一步，連跳幾下都係一步 · One turn is one move, however many hops.</p>
   <div class="row"><button id="newSetup">新設定<small>New setup</small></button><button id="again" class="primary">再玩一局<small>Play again</small></button></div>
 </dialog>
 
 <script>
-const CC_VOICE = {"lines": {"intro": ["歡迎嚟玩波子棋。每人輪流，每次郁一粒波子。可以行一步，去隔籬嘅空位；或者跳過隔籬一粒波子，落喺後面嘅空位，仲可以一路連住跳。撳你嘅波子，就會見到所有可以去嘅位，再撳一個位就行得。最快將十粒波子全部擺入對面嗰隻角，就贏！", "Welcome to Chinese Checkers. Take turns, and move one marble each turn. You can step to an empty hole next to it, or jump over a marble next to it into the empty hole behind, and keep jumping as long as you can. Tap your marble to see every hole it can reach, then tap where to go. The first to fill the opposite corner with all ten marbles wins!"], "start2": ["新一局，兩個人玩。紅色先行。", "New game, 2 players. Red goes first."], "start3": ["新一局，三個人玩。紅色先行。", "New game, 3 players. Red goes first."], "start4": ["新一局，四個人玩。紅色先行。", "New game, 4 players. Red goes first."], "start5": ["新一局，五個人玩。紅色先行。", "New game, 5 players. Red goes first."], "start6": ["新一局，六個人玩。紅色先行。", "New game, 6 players. Red goes first."], "over": ["完場！多謝大家。", "Game over! Well played, everyone."], "nomove": ["呢粒波子行唔到", "That marble can't move"], "undo": ["返轉頭一步", "Move undone"], "pick_hint": ["發光嘅位就係可以去嘅地方，撳一個就行。", "The glowing holes show where it can go. Tap one to move."], "pick_hard": ["自己諗定去邊，再撳嗰個空位。", "Work out where to go, then tap that empty hole."], "illegal": ["呢粒波子去唔到嗰度，試吓第二個位。", "That marble can't get there. Try another hole."], "illegal_stay": ["入咗對角嘅波子唔可以再出嚟。", "A marble in its target corner has to stay there."], "notyours": ["呢粒唔係你嘅波子。", "That's not your marble."], "hints_on": ["老師模式：會顯示可以去嘅位。", "Teacher mode: the holes you can reach will light up."], "hints_off": ["高手模式：唔顯示建議，全靠自己諗！", "Expert mode: no hints, it's all up to you!"], "resume": ["繼續上一局。", "Picking up where you left off."], "voice_on": ["語音開咗。", "Voice is on."], "cpu_intro": ["今局有電腦一齊玩，輪到佢哋會自己行。", "Computer players are joining in. They move by themselves on their turn."], "stalemate": ["波子互相塞死，冇人可以再前進，就按距離排名次。", "The marbles are blocked and nobody can get closer, so places go by distance from home."], "nudge_red_a": ["紅色，到你喇。", "Red, you're up."], "nudge_red_b": ["紅色，慢慢諗，唔使急。", "Take your time, Red."], "nudge_red_c": ["紅色，仲諗緊呀？揀一粒波子啦。", "Still thinking, Red? Pick a marble when you are ready."], "in1_red": ["紅色第一粒入咗對角喇。", "Red's first marble is in the corner."], "half_red": ["紅色已經入咗一半喇。", "Red is halfway home."], "near_red": ["紅色只差最後一粒！", "Red needs just one more!"], "pass_red": ["紅色今轉冇得行，下一位。", "Red has no move this turn. Next."], "fin_red_1": ["紅色贏咗！第一名！", "Red wins! First place!"], "fin_red_2": ["紅色搞掂，攞第二名。", "Red is done, second place."], "fin_red_3": ["紅色搞掂，攞第三名。", "Red is done, third place."], "fin_red_4": ["紅色搞掂，攞第四名。", "Red is done, fourth place."], "fin_red_5": ["紅色搞掂，攞第五名。", "Red is done, fifth place."], "fin_red_6": ["紅色搞掂，攞第六名。", "Red is done, sixth place."], "nudge_blue_a": ["藍色，到你喇。", "Blue, you're up."], "nudge_blue_b": ["藍色，慢慢諗，唔使急。", "Take your time, Blue."], "nudge_blue_c": ["藍色，仲諗緊呀？揀一粒波子啦。", "Still thinking, Blue? Pick a marble when you are ready."], "in1_blue": ["藍色第一粒入咗對角喇。", "Blue's first marble is in the corner."], "half_blue": ["藍色已經入咗一半喇。", "Blue is halfway home."], "near_blue": ["藍色只差最後一粒！", "Blue needs just one more!"], "pass_blue": ["藍色今轉冇得行，下一位。", "Blue has no move this turn. Next."], "fin_blue_1": ["藍色贏咗！第一名！", "Blue wins! First place!"], "fin_blue_2": ["藍色搞掂，攞第二名。", "Blue is done, second place."], "fin_blue_3": ["藍色搞掂，攞第三名。", "Blue is done, third place."], "fin_blue_4": ["藍色搞掂，攞第四名。", "Blue is done, fourth place."], "fin_blue_5": ["藍色搞掂，攞第五名。", "Blue is done, fifth place."], "fin_blue_6": ["藍色搞掂，攞第六名。", "Blue is done, sixth place."], "nudge_green_a": ["綠色，到你喇。", "Green, you're up."], "nudge_green_b": ["綠色，慢慢諗，唔使急。", "Take your time, Green."], "nudge_green_c": ["綠色，仲諗緊呀？揀一粒波子啦。", "Still thinking, Green? Pick a marble when you are ready."], "in1_green": ["綠色第一粒入咗對角喇。", "Green's first marble is in the corner."], "half_green": ["綠色已經入咗一半喇。", "Green is halfway home."], "near_green": ["綠色只差最後一粒！", "Green needs just one more!"], "pass_green": ["綠色今轉冇得行，下一位。", "Green has no move this turn. Next."], "fin_green_1": ["綠色贏咗！第一名！", "Green wins! First place!"], "fin_green_2": ["綠色搞掂，攞第二名。", "Green is done, second place."], "fin_green_3": ["綠色搞掂，攞第三名。", "Green is done, third place."], "fin_green_4": ["綠色搞掂，攞第四名。", "Green is done, fourth place."], "fin_green_5": ["綠色搞掂，攞第五名。", "Green is done, fifth place."], "fin_green_6": ["綠色搞掂，攞第六名。", "Green is done, sixth place."], "nudge_yellow_a": ["黃色，到你喇。", "Yellow, you're up."], "nudge_yellow_b": ["黃色，慢慢諗，唔使急。", "Take your time, Yellow."], "nudge_yellow_c": ["黃色，仲諗緊呀？揀一粒波子啦。", "Still thinking, Yellow? Pick a marble when you are ready."], "in1_yellow": ["黃色第一粒入咗對角喇。", "Yellow's first marble is in the corner."], "half_yellow": ["黃色已經入咗一半喇。", "Yellow is halfway home."], "near_yellow": ["黃色只差最後一粒！", "Yellow needs just one more!"], "pass_yellow": ["黃色今轉冇得行，下一位。", "Yellow has no move this turn. Next."], "fin_yellow_1": ["黃色贏咗！第一名！", "Yellow wins! First place!"], "fin_yellow_2": ["黃色搞掂，攞第二名。", "Yellow is done, second place."], "fin_yellow_3": ["黃色搞掂，攞第三名。", "Yellow is done, third place."], "fin_yellow_4": ["黃色搞掂，攞第四名。", "Yellow is done, fourth place."], "fin_yellow_5": ["黃色搞掂，攞第五名。", "Yellow is done, fifth place."], "fin_yellow_6": ["黃色搞掂，攞第六名。", "Yellow is done, sixth place."], "nudge_purple_a": ["紫色，到你喇。", "Purple, you're up."], "nudge_purple_b": ["紫色，慢慢諗，唔使急。", "Take your time, Purple."], "nudge_purple_c": ["紫色，仲諗緊呀？揀一粒波子啦。", "Still thinking, Purple? Pick a marble when you are ready."], "in1_purple": ["紫色第一粒入咗對角喇。", "Purple's first marble is in the corner."], "half_purple": ["紫色已經入咗一半喇。", "Purple is halfway home."], "near_purple": ["紫色只差最後一粒！", "Purple needs just one more!"], "pass_purple": ["紫色今轉冇得行，下一位。", "Purple has no move this turn. Next."], "fin_purple_1": ["紫色贏咗！第一名！", "Purple wins! First place!"], "fin_purple_2": ["紫色搞掂，攞第二名。", "Purple is done, second place."], "fin_purple_3": ["紫色搞掂，攞第三名。", "Purple is done, third place."], "fin_purple_4": ["紫色搞掂，攞第四名。", "Purple is done, fourth place."], "fin_purple_5": ["紫色搞掂，攞第五名。", "Purple is done, fifth place."], "fin_purple_6": ["紫色搞掂，攞第六名。", "Purple is done, sixth place."], "nudge_white_a": ["白色，到你喇。", "White, you're up."], "nudge_white_b": ["白色，慢慢諗，唔使急。", "Take your time, White."], "nudge_white_c": ["白色，仲諗緊呀？揀一粒波子啦。", "Still thinking, White? Pick a marble when you are ready."], "in1_white": ["白色第一粒入咗對角喇。", "White's first marble is in the corner."], "half_white": ["白色已經入咗一半喇。", "White is halfway home."], "near_white": ["白色只差最後一粒！", "White needs just one more!"], "pass_white": ["白色今轉冇得行，下一位。", "White has no move this turn. Next."], "fin_white_1": ["白色贏咗！第一名！", "White wins! First place!"], "fin_white_2": ["白色搞掂，攞第二名。", "White is done, second place."], "fin_white_3": ["白色搞掂，攞第三名。", "White is done, third place."], "fin_white_4": ["白色搞掂，攞第四名。", "White is done, fourth place."], "fin_white_5": ["白色搞掂，攞第五名。", "White is done, fifth place."], "fin_white_6": ["白色搞掂，攞第六名。", "White is done, sixth place."], "hop2_a": ["連跳兩下，唔錯。", "Two hops, nice."], "hop2_b": ["跳兩下，好順。", "Two hops in one go."], "hop3_a": ["連跳三下！", "Three hops in a row!"], "hop3_b": ["嘩，一口氣跳三下！", "Wow, three hops in one go!"], "hop4_a": ["連跳四下，好犀利！", "Four hops, brilliant!"], "hop4_b": ["一嘢跳四下，勁呀！", "Four hops at once, great!"], "hop5_a": ["五連跳！好長一條路！", "Five hops! What a long run!"], "hop5_b": ["連跳五下，成粒飛咗過去！", "Five hops, it flew right across!"], "hop6_a": ["六連跳！犀利到爆！", "Six hops! Amazing!"], "hop6_b": ["嘩，跳咗六下，好勁！", "Wow, six hops!"], "hop7": ["七連跳！真係好犀利！", "Seven hops! Really impressive!"], "hop8": ["八連跳！犀利到爆！", "Eight hops! Incredible!"], "hopmany_a": ["跳咗好多下，好似過橋咁！", "So many hops, like crossing a bridge!"], "hopmany_b": ["一路跳一路跳，停都停唔到！", "Hop after hop, it just keeps going!"], "over2": ["完場喇，玩得好開心！", "That's the game. Well played!"]}, "clips": {"yue": {"intro": "71f5ef01", "start2": "041b0627", "start3": "4fa79181", "start4": "9d2a257f", "start5": "19211171", "start6": "9d86ed34", "over": "528b382b", "nomove": "ea177ab1", "undo": "ec64588d"}, "en": {"intro": "95133bbf", "start2": "8acda5e2", "start3": "17c80582", "start4": "522c9a84", "start5": "141a2371", "start6": "e8846d16", "over": "e79ada97", "nomove": "4ab8762c", "undo": "e57e8acd"}}};
+const CC_VOICE = {"lines": {"intro": ["歡迎嚟玩波子棋。每人輪流，每次郁一粒波子。可以行一步，去隔籬嘅空位；或者跳過隔籬一粒波子，落喺後面嘅空位，仲可以一路連住跳。撳你嘅波子，就會見到所有可以去嘅位，再撳一個位就行得。最快將十粒波子全部擺入對面嗰隻角，就贏！", "Welcome to Chinese Checkers. Take turns, and move one marble each turn. You can step to an empty hole next to it, or jump over a marble next to it into the empty hole behind, and keep jumping as long as you can. Tap your marble to see every hole it can reach, then tap where to go. The first to fill the opposite corner with all ten marbles wins!"], "start2": ["新一局，兩個人玩。紅色先行。", "New game, 2 players. Red goes first."], "start3": ["新一局，三個人玩。紅色先行。", "New game, 3 players. Red goes first."], "start4": ["新一局，四個人玩。紅色先行。", "New game, 4 players. Red goes first."], "start5": ["新一局，五個人玩。紅色先行。", "New game, 5 players. Red goes first."], "start6": ["新一局，六個人玩。紅色先行。", "New game, 6 players. Red goes first."], "over": ["完場！多謝大家。", "Game over! Well played, everyone."], "nomove": ["呢粒波子行唔到", "That marble can't move"], "undo": ["返轉頭一步", "Move undone"], "pick_hint": ["發光嘅位就係可以去嘅地方，撳一個就行。", "The glowing holes show where it can go. Tap one to move."], "pick_hard": ["自己諗定去邊，再撳嗰個空位。", "Work out where to go, then tap that empty hole."], "illegal": ["呢粒波子去唔到嗰度，試吓第二個位。", "That marble can't get there. Try another hole."], "illegal_stay": ["入咗對角嘅波子唔可以再出嚟。", "A marble in its target corner has to stay there."], "notyours": ["呢粒唔係你嘅波子。", "That's not your marble."], "hints_on": ["老師模式：會顯示可以去嘅位。", "Teacher mode: the holes you can reach will light up."], "hints_off": ["高手模式：唔顯示建議，全靠自己諗！", "Expert mode: no hints, it's all up to you!"], "resume": ["繼續上一局。", "Picking up where you left off."], "voice_on": ["語音開咗。", "Voice is on."], "cpu_intro": ["今局有電腦一齊玩，輪到佢哋會自己行。", "Computer players are joining in. They move by themselves on their turn."], "stalemate": ["波子互相塞死，冇人可以再前進，就按距離排名次。", "The marbles are blocked and nobody can get closer, so places go by distance from home."], "nudge_red_a": ["紅色，到你喇。", "Red, you're up."], "nudge_red_b": ["紅色，慢慢諗，唔使急。", "Take your time, Red."], "nudge_red_c": ["紅色，仲諗緊呀？揀一粒波子啦。", "Still thinking, Red? Pick a marble when you are ready."], "in1_red": ["紅色第一粒入咗對角喇。", "Red's first marble is in the corner."], "half_red": ["紅色已經入咗一半喇。", "Red is halfway home."], "near_red": ["紅色只差最後一粒！", "Red needs just one more!"], "pass_red": ["紅色今轉冇得行，下一位。", "Red has no move this turn. Next."], "fin_red_1": ["紅色贏咗！第一名！", "Red wins! First place!"], "fin_red_2": ["紅色搞掂，攞第二名。", "Red is done, second place."], "fin_red_3": ["紅色搞掂，攞第三名。", "Red is done, third place."], "fin_red_4": ["紅色搞掂，攞第四名。", "Red is done, fourth place."], "fin_red_5": ["紅色搞掂，攞第五名。", "Red is done, fifth place."], "fin_red_6": ["紅色搞掂，攞第六名。", "Red is done, sixth place."], "nudge_blue_a": ["藍色，到你喇。", "Blue, you're up."], "nudge_blue_b": ["藍色，慢慢諗，唔使急。", "Take your time, Blue."], "nudge_blue_c": ["藍色，仲諗緊呀？揀一粒波子啦。", "Still thinking, Blue? Pick a marble when you are ready."], "in1_blue": ["藍色第一粒入咗對角喇。", "Blue's first marble is in the corner."], "half_blue": ["藍色已經入咗一半喇。", "Blue is halfway home."], "near_blue": ["藍色只差最後一粒！", "Blue needs just one more!"], "pass_blue": ["藍色今轉冇得行，下一位。", "Blue has no move this turn. Next."], "fin_blue_1": ["藍色贏咗！第一名！", "Blue wins! First place!"], "fin_blue_2": ["藍色搞掂，攞第二名。", "Blue is done, second place."], "fin_blue_3": ["藍色搞掂，攞第三名。", "Blue is done, third place."], "fin_blue_4": ["藍色搞掂，攞第四名。", "Blue is done, fourth place."], "fin_blue_5": ["藍色搞掂，攞第五名。", "Blue is done, fifth place."], "fin_blue_6": ["藍色搞掂，攞第六名。", "Blue is done, sixth place."], "nudge_green_a": ["綠色，到你喇。", "Green, you're up."], "nudge_green_b": ["綠色，慢慢諗，唔使急。", "Take your time, Green."], "nudge_green_c": ["綠色，仲諗緊呀？揀一粒波子啦。", "Still thinking, Green? Pick a marble when you are ready."], "in1_green": ["綠色第一粒入咗對角喇。", "Green's first marble is in the corner."], "half_green": ["綠色已經入咗一半喇。", "Green is halfway home."], "near_green": ["綠色只差最後一粒！", "Green needs just one more!"], "pass_green": ["綠色今轉冇得行，下一位。", "Green has no move this turn. Next."], "fin_green_1": ["綠色贏咗！第一名！", "Green wins! First place!"], "fin_green_2": ["綠色搞掂，攞第二名。", "Green is done, second place."], "fin_green_3": ["綠色搞掂，攞第三名。", "Green is done, third place."], "fin_green_4": ["綠色搞掂，攞第四名。", "Green is done, fourth place."], "fin_green_5": ["綠色搞掂，攞第五名。", "Green is done, fifth place."], "fin_green_6": ["綠色搞掂，攞第六名。", "Green is done, sixth place."], "nudge_yellow_a": ["黃色，到你喇。", "Yellow, you're up."], "nudge_yellow_b": ["黃色，慢慢諗，唔使急。", "Take your time, Yellow."], "nudge_yellow_c": ["黃色，仲諗緊呀？揀一粒波子啦。", "Still thinking, Yellow? Pick a marble when you are ready."], "in1_yellow": ["黃色第一粒入咗對角喇。", "Yellow's first marble is in the corner."], "half_yellow": ["黃色已經入咗一半喇。", "Yellow is halfway home."], "near_yellow": ["黃色只差最後一粒！", "Yellow needs just one more!"], "pass_yellow": ["黃色今轉冇得行，下一位。", "Yellow has no move this turn. Next."], "fin_yellow_1": ["黃色贏咗！第一名！", "Yellow wins! First place!"], "fin_yellow_2": ["黃色搞掂，攞第二名。", "Yellow is done, second place."], "fin_yellow_3": ["黃色搞掂，攞第三名。", "Yellow is done, third place."], "fin_yellow_4": ["黃色搞掂，攞第四名。", "Yellow is done, fourth place."], "fin_yellow_5": ["黃色搞掂，攞第五名。", "Yellow is done, fifth place."], "fin_yellow_6": ["黃色搞掂，攞第六名。", "Yellow is done, sixth place."], "nudge_purple_a": ["紫色，到你喇。", "Purple, you're up."], "nudge_purple_b": ["紫色，慢慢諗，唔使急。", "Take your time, Purple."], "nudge_purple_c": ["紫色，仲諗緊呀？揀一粒波子啦。", "Still thinking, Purple? Pick a marble when you are ready."], "in1_purple": ["紫色第一粒入咗對角喇。", "Purple's first marble is in the corner."], "half_purple": ["紫色已經入咗一半喇。", "Purple is halfway home."], "near_purple": ["紫色只差最後一粒！", "Purple needs just one more!"], "pass_purple": ["紫色今轉冇得行，下一位。", "Purple has no move this turn. Next."], "fin_purple_1": ["紫色贏咗！第一名！", "Purple wins! First place!"], "fin_purple_2": ["紫色搞掂，攞第二名。", "Purple is done, second place."], "fin_purple_3": ["紫色搞掂，攞第三名。", "Purple is done, third place."], "fin_purple_4": ["紫色搞掂，攞第四名。", "Purple is done, fourth place."], "fin_purple_5": ["紫色搞掂，攞第五名。", "Purple is done, fifth place."], "fin_purple_6": ["紫色搞掂，攞第六名。", "Purple is done, sixth place."], "nudge_white_a": ["白色，到你喇。", "White, you're up."], "nudge_white_b": ["白色，慢慢諗，唔使急。", "Take your time, White."], "nudge_white_c": ["白色，仲諗緊呀？揀一粒波子啦。", "Still thinking, White? Pick a marble when you are ready."], "in1_white": ["白色第一粒入咗對角喇。", "White's first marble is in the corner."], "half_white": ["白色已經入咗一半喇。", "White is halfway home."], "near_white": ["白色只差最後一粒！", "White needs just one more!"], "pass_white": ["白色今轉冇得行，下一位。", "White has no move this turn. Next."], "fin_white_1": ["白色贏咗！第一名！", "White wins! First place!"], "fin_white_2": ["白色搞掂，攞第二名。", "White is done, second place."], "fin_white_3": ["白色搞掂，攞第三名。", "White is done, third place."], "fin_white_4": ["白色搞掂，攞第四名。", "White is done, fourth place."], "fin_white_5": ["白色搞掂，攞第五名。", "White is done, fifth place."], "fin_white_6": ["白色搞掂，攞第六名。", "White is done, sixth place."], "hop2_a": ["連跳兩下，唔錯。", "Two hops, nice."], "hop2_b": ["跳兩下，好順。", "Two hops in one go."], "hop3_a": ["連跳三下！", "Three hops in a row!"], "hop3_b": ["嘩，一口氣跳三下！", "Wow, three hops in one go!"], "hop4_a": ["連跳四下，好犀利！", "Four hops, brilliant!"], "hop4_b": ["一嘢跳四下，勁呀！", "Four hops at once, great!"], "hop5_a": ["五連跳！好長一條路！", "Five hops! What a long run!"], "hop5_b": ["連跳五下，成粒飛咗過去！", "Five hops, it flew right across!"], "hop6_a": ["六連跳！犀利到爆！", "Six hops! Amazing!"], "hop6_b": ["嘩，跳咗六下，好勁！", "Wow, six hops!"], "hop7": ["七連跳！真係好犀利！", "Seven hops! Really impressive!"], "hop8": ["八連跳！犀利到爆！", "Eight hops! Incredible!"], "hopmany_a": ["跳咗好多下，好似過橋咁！", "So many hops, like crossing a bridge!"], "hopmany_b": ["一路跳一路跳，停都停唔到！", "Hop after hop, it just keeps going!"], "over2": ["完場喇，玩得好開心！", "That's the game. Well played!"], "nudge_red_d": ["輪到紅色喇。", "Over to you, Red."], "nudge_red_e": ["紅色，你嚟。", "Your move, Red."], "nudge_blue_d": ["輪到藍色喇。", "Over to you, Blue."], "nudge_blue_e": ["藍色，你嚟。", "Your move, Blue."], "nudge_green_d": ["輪到綠色喇。", "Over to you, Green."], "nudge_green_e": ["綠色，你嚟。", "Your move, Green."], "nudge_yellow_d": ["輪到黃色喇。", "Over to you, Yellow."], "nudge_yellow_e": ["黃色，你嚟。", "Your move, Yellow."], "nudge_purple_d": ["輪到紫色喇。", "Over to you, Purple."], "nudge_purple_e": ["紫色，你嚟。", "Your move, Purple."], "nudge_white_d": ["輪到白色喇。", "Over to you, White."], "nudge_white_e": ["白色，你嚟。", "Your move, White."]}, "clips": {"yue": {"intro": "71f5ef01", "start2": "041b0627", "start3": "4fa79181", "start4": "9d2a257f", "start5": "19211171", "start6": "9d86ed34", "over": "528b382b", "nomove": "ea177ab1", "undo": "ec64588d"}, "en": {"intro": "95133bbf", "start2": "8acda5e2", "start3": "17c80582", "start4": "522c9a84", "start5": "141a2371", "start6": "e8846d16", "over": "e79ada97", "nomove": "4ab8762c", "undo": "e57e8acd"}}};
 // 波子棋 Chinese Checkers — game rules (no screen code here, so it can be tested on its own)
 const CC = (() => {
   const R = 4; // hexagon radius; star = 121 holes
@@ -205,6 +211,7 @@ const CC = (() => {
     });
     return {
       n, players, board, turn: 0, places: new Array(n).fill(0), finishedCount: 0, over: false,
+      movesBy: new Array(n).fill(0), finishMoves: new Array(n).fill(0), // turns each player has taken; turns used to finish
       moveNo: 0, lastMove: null, skipped: [],
       opts: { longJump: !!opts.longJump, stayInTarget: opts.stayInTarget !== false }
     };
@@ -293,7 +300,10 @@ const CC = (() => {
       if (allMoves(st, p).length) return;
       st.skipped.push(p);
     }
-    st.over = true; // nobody can move (practically never happens)
+    // nobody still racing can move (rare): rank them by how close they are to home
+    const rest = st.places.map((x, q) => q).filter(q => !st.places[q]).sort((a, b) => distScore(st, st.board, a) - distScore(st, st.board, b));
+    rest.forEach(q => { st.places[q] = ++st.finishedCount; });
+    st.over = true; st.stalemate = true;
   }
 
   function applyMove(st0, from, to) {
@@ -303,6 +313,10 @@ const CC = (() => {
     const p = st.board[from];
     st.board[to] = p; st.board[from] = -1;
     st.moveNo++;
+    // a game saved before these counts existed keeps them unknown (null) rather than showing a wrong number
+    st.movesBy = st0.movesBy ? st0.movesBy.slice() : null;
+    st.finishMoves = st0.finishMoves ? st0.finishMoves.slice() : null;
+    if (st.movesBy) st.movesBy[p]++;
     st.lastMove = { from, to, path: moves.get(to), player: p };
     st.lastBy = { ...(st0.lastBy || {}), [p]: { from, to } };
     st.justFinished = -1;
@@ -315,6 +329,7 @@ const CC = (() => {
     st.stalemate = false;
     if (!st.places[p] && hasFinished(st, p)) {
       st.places[p] = ++st.finishedCount; st.justFinished = p;
+      if (st.finishMoves && st.movesBy) st.finishMoves[p] = st.movesBy[p];
     }
     // a marble arriving could also complete someone else's corner (it never adds to theirs, but check anyway)
     const left = st.places.filter(x => !x).length;
@@ -402,7 +417,7 @@ if (typeof module !== 'undefined') module.exports = CC;
   const SAVE = 'cc-game-v1', PREFS = 'cc-prefs-v1';
 
   let st = null, history = [], selected = -1, moves = new Map(), busy = false, rot = 0;
-  let prefs = { n: 2, names: [], kinds: [], longJump: false, stayInTarget: true, autoTurn: false, sound: true, voice: 'yue', mute: false, hints: true };
+  let prefs = { n: 2, names: [], kinds: [], longJump: false, stayInTarget: true, autoTurn: false, sfx: true, voice: 'yue', mute: false, hints: true };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS) || '{}')); } catch (e) {}
   const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch (e) {} };
   const saveGame = () => { try { localStorage.setItem(SAVE, JSON.stringify({ st, history: history.slice(-60), rot })); } catch (e) {} };
@@ -419,45 +434,110 @@ if (typeof module !== 'undefined') module.exports = CC;
   const swatch = p => `<span class="sw" style="--c:${color(p).hex}"></span>`;
 
   // ---------- sound ----------
-  let actx = null;
   // Marble sounds, made in the browser (no recording needed): a wooden "tock" when a marble lands,
-  // a lighter click for each hop of a jump chain. They play quieter while the voice is talking.
-  let noiseBuf = null;
+  // a lighter click for each hop of a jump chain.
+  // On iPad, Web Audio is silenced by the side switch / silent mode while speech still plays, and it
+  // only starts from a tap. So: (1) ask Safari for a "playback" audio session where it can, (2) start
+  // and resume the audio engine on every tap, (3) if the engine still isn't running, play the same
+  // sounds as short WAV files through <audio> elements, which silent mode doesn't stop.
+  let actx = null, master = null, noiseBuf = null;
+  const sfxOn = () => prefs.sfx !== false;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
   function ctx() {
-    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) { actx = null; }
+    try {
+      if (!actx) {
+        actx = new (window.AudioContext || window.webkitAudioContext)();
+        try { master = actx.createDynamicsCompressor(); master.threshold.value = -10; master.ratio.value = 4;
+          const g = actx.createGain(); g.gain.value = 1.6; master.connect(g).connect(actx.destination); } catch (e) { master = null; }
+      }
+      if (actx.state !== 'running') actx.resume();
+    } catch (e) { actx = null; }
     return actx;
+  }
+  // every tap starts or wakes the audio engine (iPad suspends it after speech or when the app was away)
+  const wake = () => { ctx(); if (actx && actx.state === 'running' && !actx._primed) { try { const b = actx.createBuffer(1, 1, 22050), s0 = actx.createBufferSource(); s0.buffer = b; s0.connect(actx.destination); s0.start(0); actx._primed = true; } catch (e) {} } };
+  ['pointerdown', 'touchend', 'click'].forEach(ev => document.addEventListener(ev, wake, true));
+  // the same two sounds as WAV files, for <audio> playback
+  function wavURL(kind, silent) {
+    const sr = 22050, n = Math.floor(sr * (silent ? 0.05 : 0.16)), d = new Float32Array(n);
+    if (!silent) {
+      const hop = kind === 'hop', f0 = hop ? 1300 : 850, dec = hop ? 0.07 : 0.12;
+      let ph = 0, y1 = 0, y2 = 0; const fc = hop ? 4200 : 2600, r = 0.93, cw = 2 * r * Math.cos(2 * Math.PI * fc / sr);
+      for (let i = 0; i < n; i++) {
+        const t = i / sr, f = f0 * Math.pow(0.55, Math.min(t, 0.07) / 0.07); ph += f / sr;
+        const tri = 4 * Math.abs(ph - Math.floor(ph + 0.5)) - 1, env = Math.exp(-t / dec * 5);
+        const nz = t < 0.05 ? (Math.random() * 2 - 1) * Math.pow(1 - t / 0.05, 3) : 0;
+        const y = nz + cw * y1 - r * r * y2; y2 = y1; y1 = y;
+        d[i] = tri * env * 0.8 + y * 0.12;
+      }
+      let pk = 0; for (const v of d) pk = Math.max(pk, Math.abs(v)); for (let i = 0; i < n; i++) d[i] = d[i] / (pk || 1) * (hop ? 0.75 : 0.95);
+    }
+    const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf), w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i])) * 32767, true);
+    try { return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })); } catch (e) { return ''; }
+  }
+  let sfxEls = null, sfxNext = { hop: 0, land: 0 };
+  function sfxPool() {
+    if (sfxEls) return sfxEls;
+    const urls = { hop: wavURL('hop'), land: wavURL('land'), quiet: wavURL('', true) };
+    sfxEls = { hop: [0, 1, 2].map(() => new Audio()), land: [0, 1].map(() => new Audio()), urls };
+    return sfxEls;
+  }
+  // called from a tap: each <audio> element is played once (silently) so it may play later on its own
+  function unlockSfx() {
+    const P = sfxPool();
+    for (const kind of ['hop', 'land']) for (const el of P[kind]) {
+      try { el.src = P.urls.quiet; const pr = el.play(); const done = () => { el.src = P.urls[kind]; }; if (pr && pr.then) pr.then(done, done); else done(); } catch (e) {}
+    }
+  }
+  function playEl(kind) {
+    const P = sfxPool(), list = P[kind], el = list[sfxNext[kind]++ % list.length];
+    try { if (!el.src || el.src === P.urls.quiet) el.src = P.urls[kind]; el.currentTime = 0; const pr = el.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {}
+  }
+  function playWeb(a, kind) {
+    const t = a.currentTime, duck = vBusy ? 0.8 : 1, out = master || a.destination;
+    const vol = (kind === 'hop' ? 0.5 : 0.75) * duck;
+    // the knock: a short falling tone
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = 'triangle';
+    const f0 = kind === 'hop' ? 1250 + Math.random() * 120 : 820 + Math.random() * 60;
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.55, t + 0.07);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + (kind === 'hop' ? 0.07 : 0.12));
+    o.connect(g).connect(out); o.start(t); o.stop(t + 0.14);
+    // the click of glass on wood: a very short burst of filtered noise
+    if (!noiseBuf) { noiseBuf = a.createBuffer(1, Math.floor(a.sampleRate * 0.05), a.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3); }
+    const nsrc = a.createBufferSource(), bp = a.createBiquadFilter(), ng = a.createGain();
+    nsrc.buffer = noiseBuf; bp.type = 'bandpass'; bp.frequency.value = kind === 'hop' ? 4200 : 2600; bp.Q.value = 1.2;
+    ng.gain.setValueAtTime(vol * 0.9, t);
+    nsrc.connect(bp).connect(ng).connect(out); nsrc.start(t);
+  }
+  // Web Audio when Safari gave us a playback session (silent mode can't mute it) or on other devices;
+  // otherwise, or when the engine isn't running, the WAV files.
+  const iPadLike = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function playSound(kind) {
+    const a = ctx();
+    const webOK = a && a.state === 'running' && (!iPadLike || navigator.audioSession);
+    if (window.__ccOnSoundPath) window.__ccOnSoundPath(webOK ? 'web' : 'wav');
+    if (webOK) { try { playWeb(a, kind); return; } catch (e) {} }
+    if (unlocked) playEl(kind);
   }
   function clack(kind) {
     if (window.__ccOnSound) window.__ccOnSound(kind);
-    if (!prefs.sound) return;
-    const a = ctx(); if (!a) return;
-    try {
-      const t = a.currentTime, duck = vBusy ? 0.45 : 1;
-      const vol = (kind === 'hop' ? 0.22 : 0.32) * duck;
-      // the knock: a short falling tone
-      const o = a.createOscillator(), g = a.createGain();
-      o.type = 'triangle';
-      const f0 = kind === 'hop' ? 1250 + Math.random() * 120 : 820 + Math.random() * 60;
-      o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.55, t + 0.07);
-      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + (kind === 'hop' ? 0.07 : 0.12));
-      o.connect(g).connect(a.destination); o.start(t); o.stop(t + 0.14);
-      // the click of glass on wood: a very short burst of filtered noise
-      if (!noiseBuf) { noiseBuf = a.createBuffer(1, Math.floor(a.sampleRate * 0.05), a.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3); }
-      const n = a.createBufferSource(), bp = a.createBiquadFilter(), ng = a.createGain();
-      n.buffer = noiseBuf; bp.type = 'bandpass'; bp.frequency.value = kind === 'hop' ? 4200 : 2600; bp.Q.value = 1.2;
-      ng.gain.setValueAtTime(vol * 0.9, t);
-      n.connect(bp).connect(ng).connect(a.destination); n.start(t);
-    } catch (e) {}
+    if (!sfxOn()) return;
+    playSound(kind);
   }
+  function testSound() { playSound('hop'); setTimeout(() => playSound('hop'), 160); setTimeout(() => playSound('land'), 330); }
   function tick(freq = 520, len = 0.06, vol = 0.12) {
-    if (!prefs.sound) return;
+    if (!sfxOn()) return;
+    const a = ctx(); if (!a || a.state !== 'running') return;
     try {
-      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-      const o = actx.createOscillator(), g = actx.createGain();
+      const o = a.createOscillator(), g = a.createGain();
       o.type = 'sine'; o.frequency.value = freq;
-      g.gain.setValueAtTime(vol, actx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + len);
-      o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + len + 0.02);
+      g.gain.setValueAtTime(vol, a.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + len);
+      o.connect(g).connect(master || a.destination); o.start(); o.stop(a.currentTime + len + 0.02);
     } catch (e) {}
   }
 
@@ -471,19 +551,20 @@ if (typeof module !== 'undefined') module.exports = CC;
   audio.addEventListener('error', () => { if (audio._gen === vGen && audio._item) speakFallback(audio._item, vGen); });
   function unlockAudio() {
     if (unlocked) return; unlocked = true;
-    ctx();
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    wake(); unlockSfx();
     try { audio.muted = true; audio.src = 'voice/yue/undo.mp3'; const p = audio.play(); if (p && p.then) p.then(() => { audio.pause(); audio.muted = false; }).catch(() => { audio.muted = false; }); else audio.muted = false; } catch (e) {}
     if (window.speechSynthesis) { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {} }
   }
   const langs = () => prefs.voice === 'both' ? ['yue', 'en'] : prefs.voice === 'en' ? ['en'] : prefs.voice === 'yue' ? ['yue'] : [];
   function say(keys, urgent) {
     if (!Array.isArray(keys)) keys = [keys];
-    keys = keys.filter(k => k && CC_VOICE.lines[k]);
+    keys = keys.filter(k => k && (typeof k === 'object' ? CC_VOICE.lines[k.k] : CC_VOICE.lines[k]));
     if (window.__ccOnSay) window.__ccOnSay(keys.slice()); // test hook: lets the tests check each line against the board
     if (!keys.length || prefs.mute) return;
     if (urgent) stopVoice();
     // in "both" mode each line is said in Cantonese then English
-    for (const k of keys) for (const l of langs()) vq.push({ k, l });
+    for (const k of keys) for (const l of langs()) vq.push(typeof k === 'object' ? { k: k.k, l, t: k.t[l] } : { k, l });
     if (vq.length > 12) vq.splice(0, vq.length - 12);
     if (!vBusy) nextLine();
   }
@@ -497,7 +578,7 @@ if (typeof module !== 'undefined') module.exports = CC;
     const gen = ++vGen;
     if (!it) { vBusy = false; return; }
     vBusy = true;
-    const ver = clipVer(it.l, it.k);
+    const ver = it.t ? null : clipVer(it.l, it.k); // a line with a typed name is never a recorded clip
     if (ver && location.protocol.startsWith('http')) {
       audio._item = it; audio._gen = gen;
       audio.src = `voice/${it.l}/${it.k}.mp3?v=${ver}`;
@@ -514,7 +595,7 @@ if (typeof module !== 'undefined') module.exports = CC;
   }
   function speakFallback(it, gen) {
     if (gen !== undefined && gen !== vGen) return;
-    const text = it && CC_VOICE.lines[it.k] && CC_VOICE.lines[it.k][it.l === 'yue' ? 0 : 1];
+    const text = it && (it.t || (CC_VOICE.lines[it.k] && CC_VOICE.lines[it.k][it.l === 'yue' ? 0 : 1]));
     if (!text || !window.speechSynthesis) { setTimeout(() => { if (gen === undefined || gen === vGen) nextLine(); }, 30); return; }
     const u = new SpeechSynthesisUtterance(text);
     u.lang = it.l === 'yue' ? 'zh-HK' : 'en-GB';
@@ -544,8 +625,37 @@ if (typeof module !== 'undefined') module.exports = CC;
     lastPick[slot] = k; return k;
   }
   // "X, you're up" — only for people, and only at the start, after undo/resume, or when they've been idle a while
-  const turnKey = p => isAI(p) ? null : `nudge_${cid(p)}_a`;
-  const idleKey = p => pickVar('idle', [`nudge_${cid(p)}_b`, `nudge_${cid(p)}_c`]);
+  // Lines about one player. With a typed name the line is built as one whole sentence with the name and read
+  // by the iPad voice (a typed name can't be recorded ahead); with no name, the recorded colour line is used.
+  const NAMED = {
+    turn: [['{n}，到你喇。', '{n}, you\'re up.'], ['輪到{n}喇。', 'Over to you, {n}.'], ['{n}，你嚟。', 'Your move, {n}.'], ['{n}，輪到你。', '{n}, your turn.'], ['到{n}出手喇。', 'Your go, {n}.']],
+    idle: [['{n}，慢慢諗，唔使急。', 'Take your time, {n}.'], ['{n}，仲諗緊呀？揀一粒波子啦。', 'Still thinking, {n}? Pick a marble when you are ready.']],
+    in1: [['{n}第一粒入咗對角喇。', '{n}\'s first marble is in the corner.']],
+    half: [['{n}已經入咗一半喇。', '{n} is halfway home.']],
+    near: [['{n}只差最後一粒！', '{n} needs just one more!']],
+    pass: [['{n}今轉冇得行，下一位。', '{n} has no move this turn. Next.']],
+    fin1: [['{n}贏咗！第一名！', '{n} wins! First place!']],
+    fin: [['{n}搞掂，攞第{N}名。', '{n} is done, {O} place.']]
+  };
+  const ZHN = ['', '一', '二', '三', '四', '五', '六'], ORD = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
+  const typedName = p => ((st.players[p] && st.players[p].name) || '').trim();
+  function about(kind, p, colourKey, place) {
+    const name = typedName(p);
+    if (!name) return colourKey;
+    const opts = NAMED[kind === 'fin' && place === 1 ? 'fin1' : kind];
+    const i = Math.floor(Math.random() * opts.length) % opts.length;
+    let pick = opts[i];
+    if (opts.length > 1 && lastPick['named_' + kind] === i) pick = opts[(i + 1) % opts.length];
+    lastPick['named_' + kind] = opts.indexOf(pick);
+    const fill = t => t.replace('{n}', name).replace('{N}', ZHN[place] || '').replace('{O}', ORD[place] || '');
+    return { k: colourKey, t: { yue: fill(pick[0]), en: fill(pick[1]) } };
+  }
+  // "X, you're up" — only for people: at the start, after undo/resume, when people take turns with each other, or after a long wait
+  // Turn reminders: every time the turn comes to a person. Set SAY_CPU_TURNS to true to announce computer turns too.
+  const SAY_CPU_TURNS = false;
+  const turnKey = p => isAI(p) ? (SAY_CPU_TURNS ? { k: `nudge_${cid(p)}_a`, t: { yue: `到電腦${color(p).zh}色。`, en: `Computer ${color(p).en}'s turn.` } } : null) : about('turn', p, pickVar('turn', [`nudge_${cid(p)}_a`, `nudge_${cid(p)}_d`, `nudge_${cid(p)}_e`]));
+  const idleKey = p => about('idle', p, pickVar('idle', [`nudge_${cid(p)}_b`, `nudge_${cid(p)}_c`]));
+  const humans = () => st ? st.players.filter(pl => !pl.ai).length : 0;
   let guided = new Set(), milestones = new Set(), lastHopComment = -9;
   const resetGuide = () => { guided = new Set(); milestones = new Set(); lastHopComment = -9; };
   let idleTimer = 0;
@@ -847,18 +957,18 @@ if (typeof module !== 'undefined') module.exports = CC;
     aiTimer = setTimeout(go, wait);
   }
   window.addEventListener('pageshow', () => scheduleAI());
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && actx && actx.state === 'suspended') try { actx.resume(); } catch (e) {} });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && actx && actx.state !== 'running') try { actx.resume(); } catch (e) {} });
 
   function afterMove() {
     const lm = st.lastMove, lines = [];
     if (lm) {
       const p = lm.player, tgt = st.players[p].target;
-      if (st.justFinished === p) lines.push(`fin_${cid(p)}_${st.places[p]}`);
+      if (st.justFinished === p) lines.push(about('fin', p, `fin_${cid(p)}_${st.places[p]}`, st.places[p]));
       else if (!st.places[p]) {
         // milestones count the mover's OWN marbles in its target corner, before and after this move
         const own = CC.cornerCells[tgt].filter(i => st.board[i] === p).length;
         const before = own - (CC.cells[lm.to].corner === tgt ? 1 : 0) + (CC.cells[lm.from].corner === tgt ? 1 : 0);
-        const mark = (what, k) => { if (milestones.has(what + p)) return false; milestones.add(what + p); lines.push(k); return true; };
+        const mark = (what, k) => { if (milestones.has(what + p)) return false; milestones.add(what + p); lines.push(about(what, p, k)); return true; };
         let said = false;
         if (own === 9 && before < 9) said = mark('near', `near_${cid(p)}`);
         else if (own >= 5 && before < 5) said = mark('half', `half_${cid(p)}`);
@@ -873,10 +983,13 @@ if (typeof module !== 'undefined') module.exports = CC;
         }
       }
     }
-    (st.skipped || []).forEach(q => lines.push(`pass_${cid(q)}`));
+    (st.skipped || []).forEach(q => lines.push(about('pass', q, `pass_${cid(q)}`)));
     if (st.over && st.stalemate) lines.push('stalemate');
     // the places of players who never finished are on the results screen; the voice only names real finishers
     if (st.over) lines.push(pickVar('over', ['over', 'over2']));
+    // when two or more people play, say whose turn it is each time it passes to a person (never for computers);
+    // with one person against computers the screen shows it, so stay quiet unless they take a long time
+    else if ((SAY_CPU_TURNS || !isAI(st.turn)) && (!lm || st.turn !== lm.player)) lines.push(turnKey(st.turn));
     if (lines.length) say(lines, true); else if (vBusy) stopVoice(); // a quiet move also stops an old line
     armIdle();
     if (st.justFinished >= 0 && !st.over) {
@@ -935,7 +1048,7 @@ if (typeof module !== 'undefined') module.exports = CC;
       box.appendChild(row);
     });
     $('#optLong').checked = prefs.longJump; $('#optStay').checked = prefs.stayInTarget;
-    $('#optTurn').checked = prefs.autoTurn; $('#optSound').checked = prefs.sound;
+    $('#optTurn').checked = prefs.autoTurn; $('#optSound').checked = prefs.sfx !== false;
     document.querySelectorAll('#voiceSel button').forEach(b => b.classList.toggle('on', b.dataset.v === prefs.voice));
     document.querySelectorAll('#hintSel button').forEach(b => b.classList.toggle('on', (b.dataset.h === 'on') === prefs.hints));
   }
@@ -944,7 +1057,8 @@ if (typeof module !== 'undefined') module.exports = CC;
   $('#optLong').onchange = e => { prefs.longJump = e.target.checked; savePrefs(); };
   $('#optStay').onchange = e => { prefs.stayInTarget = e.target.checked; savePrefs(); };
   $('#optTurn').onchange = e => { prefs.autoTurn = e.target.checked; savePrefs(); if (st) { if (prefs.autoTurn) faceCurrent(); } };
-  $('#optSound').onchange = e => { prefs.sound = e.target.checked; savePrefs(); };
+  $('#optSound').onchange = e => { prefs.sfx = e.target.checked; savePrefs(); if (e.target.checked) { unlockAudio(); testSound(); } };
+  $('#testSound').onclick = e => { e.preventDefault(); unlockAudio(); testSound(); $('#testSoundNote').textContent = '聽唔到就調大 iPad 音量 · Turn the iPad volume up if you hear nothing'; };
   document.querySelectorAll('#voiceSel button').forEach(b => b.onclick = () => {
     prefs.voice = b.dataset.v; prefs.mute = false; savePrefs(); renderSetup(); setMuteBtn(); unlockAudio();
     if (prefs.voice !== 'off') { say('voice_on', true); prefetchClips(); } else stopVoice();
@@ -977,7 +1091,13 @@ if (typeof module !== 'undefined') module.exports = CC;
 
   function showResults() {
     const order = st.players.map((pl, p) => p).sort((a, b) => st.places[a] - st.places[b]);
-    $('#resultList').innerHTML = order.map(p => `<li>${medal(st.places[p])} ${swatch(p)} <b>${esc(pname(p))}</b> <span class="en">${color(p).zh} ${color(p).en}</span></li>`).join('');
+    const done = p => CC.hasFinished(st, p) || !!(st.finishMoves && st.finishMoves[p]);
+    const steps = p => {
+      if (!st.movesBy) return `<span class="steps">${done(p) ? '已完成 · Finished' : '未完成 · Not finished'}<small>步數冇記錄 · moves not recorded in this older game</small></span>`;
+      if (done(p) && st.finishMoves && st.finishMoves[p]) return `<span class="steps">用咗 <b>${st.finishMoves[p]}</b> 步完成<small>Finished in ${st.finishMoves[p]} moves</small></span>`;
+      return `<span class="steps">未完成，行咗 ${st.movesBy[p]} 步<small>Not finished · ${st.movesBy[p]} moves so far</small></span>`;
+    };
+    $('#resultList').innerHTML = order.map(p => `<li>${medal(st.places[p])} ${swatch(p)} <span class="who"><b>${esc(pname(p))}</b> <span class="en">${color(p).zh} ${color(p).en}</span></span>${steps(p)}</li>`).join('');
     $('#moveCount').textContent = st.moveNo;
     $('#results').showModal();
   }
