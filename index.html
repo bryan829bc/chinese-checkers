@@ -137,6 +137,7 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
   <label class="opt"><input type="checkbox" id="optTurn"><span>棋盤轉向當前玩家<small>Turn the board to face whoever's turn it is</small></span></label>
   <label class="opt"><input type="checkbox" id="optStay"><span>入咗對角唔可以再出<small>A marble that reaches its target corner stays in it</small></span></label>
   <label class="opt"><input type="checkbox" id="optLong"><span>鏡像長跳<small>Long jumps: jump a marble far away if the line is clear on both sides</small></span></label>
+  <div id="recToggle"></div>
   <label class="opt"><input type="checkbox" id="optSound"><span>波子聲效<small>Marble sounds when marbles hop and land</small></span></label>
   <div class="sndrow"><button id="testSound" type="button">▶ 試聲 <small>Test sound</small></button><span id="testSoundNote"></span></div>
   <p class="hint">規則設定喺開新局先生效 · Rule options take effect when you start a new game.</p>
@@ -163,6 +164,8 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
   <h2>🏁 完場 <small>Game over</small></h2>
   <ol id="resultList"></ol>
   <p class="hint">總共 <span id="moveCount"></span> 步 · moves in total。每人行一次算一步，連跳幾下都係一步 · One turn is one move, however many hops.</p>
+  <div id="talkBox"></div>
+  <div id="recPanel"></div>
   <section id="analysis" hidden>
     <h3>📊 今局分析 <span class="en">How the game went</span></h3>
     <ul id="highlights"></ul>
@@ -495,6 +498,213 @@ const CC = (() => {
   return { R, N, cells, at, nbr, DIRS, cornerCells, tip, hexDist, SEATS, COLORS, newGame, movesFor, allMoves, applyMove, hasFinished, jumpsFrom, aiMove, distScore, analyse };
 })();
 if (typeof module !== 'undefined') module.exports = CC;
+
+</script>
+<script>
+// Shared game recorder (same file in every game; only the address line differs)
+// Game record sender, shared by the iPad games (same file in every game; do not edit per game).
+// It hands one finished game to the score Sheet. It never blocks or breaks play: every call is safe to make,
+// everything is wrapped, and nothing is awaited by the game. With no address set, it does nothing and shows nothing.
+//   GameLog.begin(game)      -> {id, t0}  keep this inside the saved game when a new game starts
+//   GameLog.record(...)      used by each game's own gameRecord() function to put a record together
+//   GameLog.talk(el, record, label)  draws the discussion list (turning point, best and costly moves, questions)
+//   GameLog.finish(record)   send (or, if the same game ended differently after an undo, correct) a finished game
+//   GameLog.drop(id)         "don't count this game": forget it here, and take it off the Sheet if already sent
+//   GameLog.toggle(el)       puts the on/off tick box in the setup screen
+//   GameLog.panel(el, id)    puts the status line and the "don't count" button in the results screen
+(function (root) {
+  'use strict';
+  // The address the Sheet's script gives after it is connected. It is public by nature, so it is not a secret:
+  // records from a device its owner has not ticked in the Sheet are held apart and never counted.
+  var URL_ = '';
+  var Q = 'gamelog-queue-v1', D = 'gamelog-done-v1', DEV = 'gamelog-device-v1', ON = 'gamelog-on-v1';
+  var MAXQ = 200, MAXDONE = 400, MAXBYTES = 18000, TIMEOUT = 25000, WAITS = [15, 60, 300, 1800];
+  var busy = false, fails = 0, timer = null, panels = [], cfg = { url: URL_ };
+
+  function safe(f) { return function () { try { return f.apply(null, arguments); } catch (e) { try { console.warn('gamelog', e); } catch (x) {} } }; }
+  function get(k, d) { try { var v = JSON.parse(root.localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+  function put(k, v) { try { root.localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  function rnd(n) {
+    var a = new Uint8Array(n), s = '';
+    if (root.crypto && root.crypto.getRandomValues) root.crypto.getRandomValues(a); else for (var i = 0; i < n; i++) a[i] = Math.random() * 256;
+    for (i = 0; i < n; i++) s += (a[i] % 36).toString(36);
+    return s;
+  }
+  function device() { var d = get(DEV, ''); if (!/^[a-z0-9]{24}$/.test(d)) { d = rnd(24); put(DEV, d); } return d; }
+  function kind() {
+    var u = (root.navigator && root.navigator.userAgent) || '', t = (root.navigator && root.navigator.maxTouchPoints) || 0;
+    return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (/Macintosh/.test(u) && t > 1) ? 'iPad' : /Android/.test(u) ? 'Android' : /Macintosh/.test(u) ? 'Mac' : /Windows/.test(u) ? 'PC' : '其他';
+  }
+  function hash(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+  function ready() { return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(cfg.url) || (cfg.test && !!cfg.url); }
+  function isOn() { return get(ON, true) !== false; }
+  function queue() { var q = get(Q, []); return Array.isArray(q) ? q : []; }
+  function done() { var d = get(D, {}); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; }
+  function saveDone(d) {
+    var k = Object.keys(d); if (k.length > MAXDONE) { k.sort(function (a, b) { return (d[a].t || 0) - (d[b].t || 0); }).slice(0, k.length - MAXDONE).forEach(function (x) { delete d[x]; }); }
+    put(D, d);
+  }
+
+  function begin(game) { return { id: String(game || 'game').slice(0, 24) + '-' + Date.now().toString(36) + '-' + rnd(8), t0: Date.now() }; }
+
+  // Names a game fills in by itself ("玩家1", a colour, a seat number) are nobody: send them blank.
+  function person(v) { v = String(v == null ? '' : v).trim(); return !v || /^(玩家|player|電腦|computer|cpu|p)\s*[\d一二三四五六七八九十]*$/i.test(v) || /^\d+\s*號?$/.test(v) || /^(紅|藍|綠|黃|紫|白|橙|黑|red|blue|green|yellow|purple|white|orange|black)色?$/i.test(v) ? '' : v.slice(0, 20); }
+  function record(game, gl, o) {
+    gl = gl || {};
+    // at most: 2 turning points, one best and one costly move a person, 3 questions
+    var left = { turn: 2, best: 8, cost: 8, ask: 3 }, talk = (o.talk || []).filter(function (x) { return x && x.t && left[x.k]-- > 0; });
+    if (talk.length > 18) { var keep = talk.filter(function (x) { return x.k === 'turn' || x.k === 'ask'; }), mv = talk.filter(function (x) { return x.k === 'best' || x.k === 'cost'; }).slice(0, 13); talk = keep.filter(function (x) { return x.k === 'turn'; }).concat(mv, keep.filter(function (x) { return x.k === 'ask'; })); }
+    return { gid: gl.id || '', game: game, t0: gl.t0 || 0, win: o.win, opt: String(o.opt || '').trim(), part: o.part ? 1 : 0, g: o.g || {},
+      players: o.players.map(function (p) { return { name: p.kind === 'human' ? person(p.name) : '', kind: p.kind, place: p.place, role: p.role, m: p.m || {} }; }),
+      talk: talk.map(function (x) { var y = { k: x.k, t: String(x.t).slice(0, 160) }; if (x.g) { y.g = 1; y.w = String(x.w || '').slice(0, 100); } return y; }) };
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  // The discussion list for the results screen. Works with no internet and with recording off. label(i) gives seat i's name as the game shows it.
+  function talk(el, rec, label) {
+    if (!el) return; if (!rec || !rec.talk || !rec.talk.length) { el.innerHTML = ''; return; }
+    var fill = function (t) { return esc(t).replace(/\{(\d+)\}/g, function (m, i) { return '<b>' + esc(label ? label(+i) : (rec.players[i] || {}).name || '玩家' + (+i + 1)) + '</b>'; }); };
+    var H = { turn: '轉捩點', best: '最好嗰步', cost: '最蝕嗰步', ask: '傾下' };
+    el.innerHTML = '<div style="' + CSS + '"><h3 style="margin:6px 0">💬 俾大家傾</h3>' + ['turn', 'best', 'cost', 'ask'].map(function (k) {
+      var L = rec.talk.filter(function (x) { return x.k === k; }); if (!L.length) return '';
+      return '<div style="margin:6px 0"><b>' + H[k] + '</b><ul style="margin:2px 0;padding-left:20px">' + L.map(function (x) { return '<li>' + (x.g ? '（推測）' : '') + fill(x.t) + (x.g && x.w ? '<br><small>原因：' + fill(x.w) + '</small>' : '') + '</li>'; }).join('') + '</ul></div>';
+    }).join('') + '</div>';
+  }
+
+  function finish(rec) {
+    if (!ready() || !rec || !rec.gid || !isOn()) return;
+    var d = done(), old = d[rec.gid];
+    if (old && old.st === 'dropped') return;                    // the players chose not to count this one
+    if (!(rec.players || []).some(function (p) { return p && p.kind === 'human'; })) return; // computers only
+    rec = JSON.parse(JSON.stringify(rec)); rec.v = 1;
+    if (!rec.end) rec.end = old && old.end ? old.end : Date.now();
+    var body = Object.assign({}, rec); delete body.end; delete body.rev;
+    var h = hash(JSON.stringify(body));
+    if (old && old.h === h) return;                             // same game, same result: already queued or sent
+    rec.rev = old ? (old.rev || 1) + 1 : 1; rec.dev = device(); rec.kind = kind();
+    if (JSON.stringify(rec).length > MAXBYTES) return;
+    var q = queue().filter(function (x) { return x.gid !== rec.gid; });
+    q.push(rec); while (q.length > MAXQ) q.shift();
+    if (!put(Q, q)) return;                                     // no storage left: skip rather than disturb the game
+    d[rec.gid] = { h: h, rev: rec.rev, st: 'wait', t: Date.now(), end: rec.end }; saveDone(d);
+    paint(); later(0);
+  }
+
+  function drop(id) {
+    if (!id) return;
+    var d = done(), old = d[id], sent = old && old.st !== 'wait', inQ = queue().filter(function (x) { return x.gid === id; })[0];
+    var q = queue().filter(function (x) { return x.gid !== id; });
+    // it may have reached the Sheet (sent, or a send is under way right now): ask the Sheet to leave it out too
+    if (old && old.st !== 'dropped' && (sent || (inQ && inQ.tried) || old.rev > 1)) q.push({ v: 1, act: 'void', gid: id, dev: device(), rev: (old.rev || 1) + 1 });
+    put(Q, q);
+    d[id] = { st: 'dropped', t: Date.now(), rev: (old && old.rev || 0) + 1 }; saveDone(d);
+    paint(); later(0);
+  }
+
+  function later(sec) { if (timer) root.clearTimeout(timer); timer = root.setTimeout(safe(flush), sec * 1000 + 50); }
+  function settle(item, st, tips) { // take exactly this version off the queue; a newer one made meanwhile stays
+    put(Q, queue().filter(function (x) { return !(x.gid === item.gid && x.rev === item.rev && (x.act || '') === (item.act || '')); }));
+    var d = done(), o = d[item.gid]; if (o && o.st !== 'dropped' && o.rev === item.rev) {
+      o.st = st;
+      if (Array.isArray(tips) && tips.length) { for (var k in d) delete d[k].tips; o.tips = tips.slice(0, 10).map(function (x) { return String(x).slice(0, 200); }); } // only the latest game keeps them on the device
+      saveDone(d);
+    }
+  }
+  function flush() {
+    if (busy || !ready() || !root.fetch) return;
+    var q = queue(); if (!q.length) return;
+    if (root.navigator && root.navigator.onLine === false) return; // the 'online' event starts it again
+    var item = q[0]; if (!item || !item.gid) { q.shift(); put(Q, q); return later(0); }
+    if (!item.tried) { item.tried = 1; put(Q, q); }
+    busy = true;
+    var ctl = root.AbortController ? new root.AbortController() : null, to = root.setTimeout(function () { try { ctl && ctl.abort(); } catch (e) {} }, TIMEOUT);
+    var send = Object.assign({}, item); delete send.tried;
+    var end = function (ok, retry) {
+      root.clearTimeout(to); busy = false;
+      if (ok) { fails = 0; if (queue().length) later(0); }
+      else if (retry) { later(WAITS[Math.min(fails, WAITS.length - 1)]); fails++; }
+      paint();
+    };
+    // text/plain keeps this a simple request, which is what a Google script can answer
+    root.fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(send), redirect: 'follow', credentials: 'omit', signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { return r.json(); })
+      .then(safe(function (a) {
+        if (a && a.ok) { settle(item, a.st === 'pending' ? 'pending' : 'sent', a.tips); end(true); }
+        else if (a && a.drop) { settle(item, 'refused'); end(true); }  // the Sheet will never take it: stop trying
+        else end(false, true);
+      }))
+      .catch(function () { end(false, true); });
+  }
+
+  // ---------- small bits of screen ----------
+  var CSS = 'font:inherit;font-size:15px;line-height:1.45;margin:10px 0;text-align:left';
+  function toggle(el) {
+    if (!el || !ready()) return;
+    el.innerHTML = '<label style="' + CSS + ';display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:22px;height:22px"><span>📊 記錄賽果同玩家數據 <small>Record results</small></span></label>';
+    var c = el.querySelector('input'); c.checked = isOn(); c.onchange = safe(function () { put(ON, c.checked); });
+  }
+  var TXT = { wait: '📊 呢局會記錄，等有網絡就自動送出', sent: '📊 呢局已經記錄', pending: '📊 呢局已經送出，等 Sheet 主人喺「裝置」頁剔呢部機', refused: '📊 呢局記錄唔到', dropped: '呢局唔會計入記錄' };
+  function draw(p) {
+    var o = done()[p.id]; if (!o) { p.el.innerHTML = ''; return; }
+    p.el.innerHTML = '<div style="' + CSS + ';display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>' + (TXT[o.st] || '') + '</span>' + (o.st === 'dropped' || o.st === 'refused' ? '' : '<button type="button" style="font:inherit;font-size:15px;padding:6px 14px">唔好計呢局</button>') + '</div>' +
+      (o.tips && o.st === 'sent' ? '<div style="' + CSS + '"><b>同平時比</b><ul style="margin:2px 0;padding-left:20px">' + o.tips.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>' : '');
+    var b = p.el.querySelector('button'); if (b) b.onclick = safe(function (e) { if (e && e.stopPropagation) e.stopPropagation(); drop(p.id); });
+  }
+  function panel(el, id) { if (!el) return; panels = panels.filter(function (p) { return p.el !== el; }); el.innerHTML = ''; if (!ready() || !id) return; panels.push({ el: el, id: id }); draw(panels[panels.length - 1]); }
+  function paint() { panels.forEach(safe(draw)); }
+
+  root.GameLog = {
+    record: record, talk: safe(talk),
+    begin: function (g) { try { return begin(g); } catch (e) { return { id: '', t0: 0 }; } },
+    finish: safe(finish), drop: safe(drop), toggle: safe(toggle), panel: safe(panel), flush: safe(flush),
+    status: function (id) { try { var o = done()[id]; return o ? o.st : ''; } catch (e) { return ''; } },
+    pending: function () { return queue().length; }, ready: ready,
+    _test: function (url) { cfg.url = url; cfg.test = true; }, _busy: function () { return busy; }
+  };
+  if (root.addEventListener) {
+    root.addEventListener('online', safe(function () { fails = 0; later(1); }));
+    root.addEventListener('pageshow', safe(function () { later(3); }));
+    if (root.document) root.document.addEventListener('visibilitychange', safe(function () { if (!root.document.hidden) later(2); }));
+  }
+  later(4);
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+// 波子棋: turns a finished game into one record. Uses the game's own CC.analyse and move log.
+function gameRecord(st, gl) {
+  var A = null; try { A = CC.analyse(st); } catch (e) {}
+  var P = A && A.players, people = [], T = [], best = {}, s = null, i;
+  st.players.forEach(function (x, p) { if (!x.ai) people.push(p); });
+  if (P) { // each person's move that gained the most rows
+    s = CC.newGame(st.n, { longJump: st.opts.longJump, stayInTarget: st.opts.stayInTarget });
+    for (i = 0; i < st.log.length; i += 4) {
+      var f = parseInt(st.log.substr(i, 2), 36), t = parseInt(st.log.substr(i + 2, 2), 36), p = s.turn, tip = CC.tip[s.players[p].target], g = CC.hexDist(f, tip) - CC.hexDist(t, tip);
+      if (!best[p] || g > best[p].g) best[p] = { g: g, at: s.moveNo + 1 };
+      s = CC.applyMove(s, f, t);
+    }
+    if (A.leader >= 0) T.push({ k: 'turn', t: A.changes ? '領先換過 ' + A.changes + ' 次，全局第 ' + A.leadFrom + ' 步起 {' + A.leader + '} 一直領先到完場' : '{' + A.leader + '} 由頭帶到尾' });
+    people.forEach(function (p) {
+      if (best[p] && best[p].g >= 3) T.push({ k: 'best', p: p, t: '全局第 ' + best[p].at + ' 步，{' + p + '} 一步行近 ' + best[p].g + ' 格，係佢全場行得最遠嘅一步' });
+      var m = P[p].bigMiss;
+      if (m) T.push({ k: 'cost', p: p, t: '全局第 ' + m.at + ' 步，{' + p + '} 行近咗 ' + m.played + ' 格，當時有一步可以行近 ' + m.best + ' 格', g: 1, w: '只計行近幾多格，冇計佢可能想擋人或者留位' });
+    });
+    var h = A.bigHelp, miss = people.filter(function (p) { return P[p].bigMiss; }).sort(function (a, b) { return P[b].bigMiss.miss - P[a].bigMiss.miss; })[0];
+    if (h && (people.indexOf(h.by) >= 0 || people.indexOf(h.owner) >= 0)) T.push({ k: 'ask', t: '第 ' + h.at + ' 步 {' + h.by + '} 借咗 {' + h.owner + '} ' + h.count + ' 粒波子做橋。{' + h.owner + '} 可唔可以早一步拆咗條橋？' });
+    if (miss != null) T.push({ k: 'ask', t: '第 ' + P[miss].bigMiss.at + ' 步 {' + miss + '} 冇行最遠嗰步，係冇見到，定係有其他打算？' });
+    var late = people.filter(function (p) { return P[p].stillHome || (P[p].moves >= 10 && P[p].lastOut / P[p].moves >= 0.4); }).sort(function (a, b) { return P[b].stillHome - P[a].stillHome || P[b].lastOut / P[b].moves - P[a].lastOut / P[a].moves; })[0];
+    if (late != null) T.push({ k: 'ask', t: P[late].stillHome ? '完場時 {' + late + '} 仲有 ' + P[late].stillHome + ' 粒波子未離開起點。早啲帶佢哋走會唔會快啲？' : '{' + late + '} 最後一粒波子到佢自己第 ' + P[late].lastOut + ' 步先出發。早啲帶佢走會唔會慳到步數？' });
+    var w = st.places.indexOf(1), r = st.places.indexOf(2), fm = st.finishMoves || [];
+    if (fm[w] && fm[r] && fm[r] - fm[w] <= 3) T.push({ k: 'ask', t: '{' + w + '} 同 {' + r + '} 只差 ' + (fm[r] - fm[w]) + ' 步。你覺得邊一步分咗勝負？' });
+  }
+  return GameLog.record('chinese-checkers', gl, {
+    opt: (st.opts.longJump ? '鏡像長跳' : ''), part: P ? 0 : 1,
+    g: { moves: st.moveNo, lead: A ? A.changes : 0, stale: st.stalemate ? 1 : 0 },
+    players: st.players.map(function (x, p) {
+      var a = P ? P[p] : null, fin = CC.hasFinished(st, p) || (st.finishMoves && st.finishMoves[p]) ? 1 : 0;
+      return { name: x.name, kind: x.ai || 'human', place: st.places[p], m: a ? { moves: a.moves, fin: fin, hop: a.maxHops, rows: a.gain, back: a.back + a.side, miss: a.misses, given: a.given, used: a.used } : { fin: fin } };
+    }), talk: T
+  });
+}
 
 </script>
 <script>
@@ -1154,6 +1364,7 @@ if (typeof module !== 'undefined') module.exports = CC;
       box.appendChild(row);
     });
     $('#optLong').checked = prefs.longJump; $('#optStay').checked = prefs.stayInTarget;
+    GameLog.toggle($('#recToggle'));
     $('#optTurn').checked = prefs.autoTurn; $('#optSound').checked = prefs.sfx !== false;
     document.querySelectorAll('#voiceSel button').forEach(b => b.classList.toggle('on', b.dataset.v === prefs.voice));
     document.querySelectorAll('#hintSel button').forEach(b => b.classList.toggle('on', (b.dataset.h === 'on') === prefs.hints));
@@ -1180,6 +1391,7 @@ if (typeof module !== 'undefined') module.exports = CC;
   $('#start').onclick = () => {
     st = CC.newGame(prefs.n, { names: prefs.names.slice(0, prefs.n), longJump: prefs.longJump, stayInTarget: prefs.stayInTarget,
       ai: Array.from({ length: prefs.n }, (_, p) => (prefs.kinds[p] && prefs.kinds[p] !== 'human') ? prefs.kinds[p] : null) });
+    st.gl = GameLog.begin('chinese-checkers');
     history = []; selected = -1; moves = new Map(); resetGuide();
     setRotation(0, false);
     $('#setup').close(); render(); saveGame(); faceCurrent(); tick(660);
@@ -1205,6 +1417,13 @@ if (typeof module !== 'undefined') module.exports = CC;
     };
     $('#resultList').innerHTML = order.map(p => `<li>${medal(st.places[p])} ${swatch(p)} <span class="who"><b>${esc(pname(p))}</b> <span class="en">${color(p).zh} ${color(p).en}</span></span>${steps(p)}</li>`).join('');
     $('#moveCount').textContent = st.moveNo;
+    if (!st.demo) {
+      if (!st.gl) st.gl = GameLog.begin('chinese-checkers'); // a game started on the older version
+      saveGame();
+      let rec = null; try { rec = gameRecord(st, st.gl); } catch (e) { console.warn(e); }
+      if (rec) { GameLog.finish(rec); GameLog.talk($('#talkBox'), rec, i => pname(i)); GameLog.panel($('#recPanel'), rec.gid); }
+      else { $('#talkBox').innerHTML = ''; $('#recPanel').innerHTML = ''; }
+    } else { $('#talkBox').innerHTML = ''; $('#recPanel').innerHTML = ''; }
     renderAnalysis();
     $('#results').classList.toggle('many', st.n >= 5);
     $('#results').showModal();
@@ -1240,8 +1459,10 @@ if (typeof module !== 'undefined') module.exports = CC;
     if (home >= 0) T.push(`${FACT}完場時 ${nm(home)} 仲有 ${P[home].stillHome} 粒波子未離開起點 <small>${P[home].stillHome} marbles never left the start corner</small>`);
     else { const late = pick(p => P[p].moves ? P[p].lastOut / P[p].moves : 0);
       if (late >= 0) T.push(`${FACT}${nm(late)} 最後一粒波子到佢第 ${P[late].lastOut} 步（全局第 ${P[late].lastOutAt} 步）先出發 <small>The last marble set off on own move ${P[late].lastOut}, move ${P[late].lastOutAt}</small>`); }
+    // the shared "💬 俾大家傾" list above now covers these moves, so they are not shown twice
     $('#talkList').innerHTML = T.map(t => `<li>${t}</li>`).join('');
-    $('#talkList').previousElementSibling.hidden = !T.length; $('#judgeNote').hidden = bm < 0;
+    const shared = !!$('#talkBox').innerHTML.trim();
+    $('#talkList').hidden = $('#talkList').previousElementSibling.hidden = shared || !T.length; $('#judgeNote').hidden = shared || bm < 0;
     const order = all.slice().sort((a, b) => st.places[a] - st.places[b]);
     const head = cols => `<tr><th></th>${cols.map(c => `<th>${c}</th>`).join('')}</tr>`;
     $('#statTable').innerHTML = head(['最長連跳<small>Longest chain</small>', '每步前進<small>Rows per move</small>', '跳 ／ 行一格<small>Jumps / steps</small>']) +
@@ -1262,7 +1483,7 @@ if (typeof module !== 'undefined') module.exports = CC;
   try { saved = JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) {}
   if (location.hash === '#demo-finish') {
     // test position: Red is one step from finishing
-    st = CC.newGame(2); st.board.fill(-1);
+    st = CC.newGame(2); st.board.fill(-1); st.demo = true;
     const t = CC.cornerCells[st.players[0].target], home = CC.cornerCells[st.players[1].target];
     t.forEach(i => st.board[i] = 0);
     const gap = t.find(i => CC.nbr[i].some(j => j >= 0 && CC.cells[j].corner < 0));
