@@ -516,10 +516,12 @@ if (typeof module !== 'undefined') module.exports = CC;
   'use strict';
   // The address the Sheet's script gives after it is connected. It is public by nature, so it is not a secret:
   // records from a device its owner has not ticked in the Sheet are held apart and never counted.
-  var URL_ = '';
+  var URL_ = 'https://script.google.com/macros/s/AKfycbwB7atkeyUkrARbJBoNfRWgNO1QpB0NgLHnZbNuP7ItOFoa4LoygxkRvmRXvjwOzXYc/exec';
+  // Only the published games send. A trial page or a test on a computer shows nothing and sends nothing.
+  var LIVE = !!root.location && /(^|\.)github\.io$/.test(root.location.hostname || '');
   var Q = 'gamelog-queue-v1', D = 'gamelog-done-v1', DEV = 'gamelog-device-v1', ON = 'gamelog-on-v1';
   var MAXQ = 200, MAXDONE = 400, MAXBYTES = 18000, TIMEOUT = 25000, WAITS = [15, 60, 300, 1800];
-  var busy = false, fails = 0, timer = null, panels = [], cfg = { url: URL_ };
+  var busy = false, fails = 0, timer = null, panels = [], cfg = { url: LIVE ? URL_ : '' };
 
   function safe(f) { return function () { try { return f.apply(null, arguments); } catch (e) { try { console.warn('gamelog', e); } catch (x) {} } }; }
   function get(k, d) { try { var v = JSON.parse(root.localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
