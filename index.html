@@ -833,7 +833,7 @@ if (typeof module !== 'undefined') module.exports = CCRoom;
 // The address below is public by nature, not a secret: its rules (online/rules.json in Bryan's project files)
 // only open a room to someone who has its 8-character code, never list rooms, and never let anything be rewritten.
 const CCNet = (() => {
-  const BASE = window.CC_NET_URL || '';
+  const BASE = window.CC_NET_URL || 'https://board-game-95b33-default-rtdb.asia-southeast1.firebasedatabase.app';
   const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', SMALL = 'abcdefghijklmnopqrstuvwxyz0123456789';
   const T = Object.assign({ beat: 20000, stale: 50000, silent: 45000, timeout: 10000, retry: 1000 }, window.CC_NET_TIMES || {});
   const NOW = { '.sv': 'timestamp' };
