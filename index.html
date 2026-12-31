@@ -1232,6 +1232,7 @@ const CCNet = (() => {
         if (room.seats.length < CCRoom.MAX) h += `<div class="seg"><button data-do="bot" data-a="easy">＋🤖 簡單<small>Easy computer</small></button><button data-do="bot" data-a="hard">＋🤖 進階<small>Harder computer</small></button></div>`;
         h += btns('<button data-do="leave">離開<small>Leave</small></button>', `<button data-do="start" class="primary" ${room.seats.length < 2 ? 'disabled' : ''}>${room.seats.length < 2 ? '等緊朋友入房' : `開始（${room.seats.length} 個玩）`}<small>${room.seats.length < 2 ? 'Waiting for players' : 'Start'}</small></button>`);
       } else if (lobby) h += `<p class="hint">${me >= 0 ? `等緊房主 ${esc(cap(room.seats[host] && room.seats[host].n))} 撳開始 · Waiting for the host to start` : room.seats.length >= CCRoom.MAX ? '呢間房坐滿咗 6 個，你可以睇住玩 · The room is full, you can watch' : ''}</p>${btns(me < 0 && !wantSeat ? '<button data-do="rejoin" class="primary">入返房<small>Join again</small></button>' : '', '<button data-do="leave">離開<small>Leave</small></button>')}`;
+      else if (room.phase === 'none') h += btns('<button data-do="leave">離開<small>Leave</small></button>'); // still connecting: nothing known about the room yet
       else {
         const free = freeSeats();
         if (free.length) h += `<p class="hint">換咗部機？揀返你自己嗰個位： · New device? Take your own seat:</p><div class="seg">${free.map(i => `<button data-do="claim" data-s="${i}">${esc(seatName(i))}</button>`).join('')}</div>`;
