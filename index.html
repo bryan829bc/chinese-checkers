@@ -104,6 +104,10 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
 #turnSw i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #c9b7a0; transition: .2s; }
 #turnSw[aria-checked=true] i { background: #3f8f5a; border-color: #6cc08a; } #turnSw[aria-checked=true] i::after { left: 18px; background: #fff; }
 body.online #turnSw { display: none; }
+#seatNames { position: absolute; inset: 0; pointer-events: none; transition: opacity .15s; } #seatNames.turning { opacity: 0; transition: none; }
+.seat-name { position: absolute; display: flex; align-items: center; gap: 6px; width: max-content; padding: 3px 9px 3px 7px; border-radius: 14px; border: 1.5px solid transparent; line-height: 1.2; color: var(--ink); }
+.seat-name .sw { width: .8em; height: .8em; } .seat-name b { font-weight: 600; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.seat-name.now { background: #ffffff1f; border-color: var(--c); }
 /* online play */
 @media (max-width: 600px) { #bottomBar .btns { width: 100%; } #bottomBar .btns button { flex: 1; padding: 6px 1px; font-size: 13px; white-space: nowrap; letter-spacing: -.3px; } #bottomBar .btns small { display: none; } }
 #netBar { display: none; } body.online #topBar { display: none; }
@@ -127,7 +131,7 @@ body.online #netBar { display: flex; align-items: center; justify-content: cente
 <body>
 <div id="topBar" class="bar"><div id="topTurn"></div></div>
 <div id="netBar"></div>
-<div id="stage"><svg id="board" role="application" aria-label="波子棋 board" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg><button id="turnSw" role="switch" aria-checked="false"><span>自動轉向<small>Auto-turn</small></span><i></i></button></div>
+<div id="stage"><svg id="board" role="application" aria-label="波子棋 board" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg><div id="seatNames"></div><button id="turnSw" role="switch" aria-checked="false"><span>自動轉向<small>Auto-turn</small></span><i></i></button></div>
 <div id="bottomBar" class="bar">
   <div class="left"><div id="turnName"></div><div id="placesBar"></div></div>
   <div class="btns">
@@ -1684,8 +1688,36 @@ const CCNet = (() => {
     }
     svg.querySelectorAll('#hit circle').forEach(h => { const i = +h.dataset.i, p = st.board[i];
       h.setAttribute('aria-label', `hole ${i} ` + (p >= 0 ? color(p).en : 'empty') + (prefs.hints && moves.has(i) ? ' target' : '') + (i === selected ? ' selected' : '')); });
-    renderBars();
+    renderBars(); showNames();
   }
+  // ---------- names beside the colours ----------
+  // They sit outside the star, always upright, and follow their colour to its new place after the board has turned.
+  const seatLabel = p => { const typed = net && room.seats[p] && room.seats[p].d ? seatName(p) : cap(st.players[p].name); return (isAI(p) ? '🤖 ' : '') + (typed || (isAI(p) ? '電腦' : `玩家 ${p + 1}`)); };
+  function showNames() {
+    const box = $('#seatNames'), W = box.clientWidth, H = box.clientHeight;
+    box.innerHTML = st.players.map((pl, p) => `<div class="seat-name${p === st.turn && !st.over && !(net && room.phase !== 'play') ? ' now' : ''}" data-p="${p}" style="--c:${color(p).hex}"><span class="sw"></span><b>${esc(seatLabel(p))}</b></div>`).join('');
+    if (!W || !H) return;
+    const u = Math.min(W, H) / (2 * (8 * S3 + 2 * MARGIN + 0.5)), cx = W / 2, cy = H / 2, rim = MARGIN + 0.26; // u = pixels per board unit
+    const tip = (8 * S3 + 2 * rim) * u, side = tip * Math.cos(Math.PI / 6), arm = (4 + rim / S3) / 2 * u; // star tip, side tips, half the width of the top and bottom arm
+    const pad = 5, gap = 6, wide = cx - side - gap - pad >= 110; // room beside the side tips (landscape), otherwise above / below them (portrait)
+    box.style.fontSize = Math.max(13, Math.min(20, u * 0.62)) + 'px';
+    [...box.children].forEach(d => {
+      const slot = ((st.players[+d.dataset.p].corner + Math.round(rot / 60)) % 6 + 6) % 6, up = slot === 0 || slot === 1 || slot === 5, right = slot === 0 || slot === 1 || slot === 2; // 0 top, then clockwise
+      const put = (inner, max) => { d.style.maxWidth = Math.max(40, Math.min(max, 230)) + 'px'; d.style[right ? 'left' : 'right'] = inner + 'px'; };
+      if (slot === 0 || slot === 3) { // beside the tip of the arm: the arm gets wider away from the tip
+        const out = cy - tip - (wide ? -2 : 8), line = parseFloat(box.style.fontSize) * 1.2 + 9; // more lines grow away from the board when there is room
+        put(cx + 22, cx - 22 - pad); const edge = Math.max(2, out - Math.max(0, d.offsetHeight - line)), x = Math.max(line, d.offsetHeight - (out - edge)) / Math.sqrt(3) + 8;
+        put(cx + x, cx - x - pad); d.style[up ? 'top' : 'bottom'] = edge + 'px';
+      } else if (wide) { // beside the tip
+        put(cx + side + gap, cx - side - gap - pad); const y = cy + (up ? -1 : 1) * tip / 2 - d.offsetHeight / 2;
+        d.style.top = (slot === 2 && !net ? Math.min(y, H - 54 - d.offsetHeight) : y) + 'px'; // keep clear of the auto-turn switch
+      } else { // above or below the flat edge, in the middle of it
+        const max = cx - arm - gap - pad; put(0, max); d.style[right ? 'left' : 'right'] = cx + arm + gap + Math.max(0, Math.min((side - arm - gap - d.offsetWidth) / 2, max - d.offsetWidth)) + 'px';
+        d.style[up ? 'bottom' : 'top'] = cy + tip / 2 + 5 + 'px';
+      }
+    });
+  }
+  if (window.ResizeObserver) new ResizeObserver(() => { if (st) showNames(); }).observe($('#stage')); else window.addEventListener('resize', () => { if (st) showNames(); });
   const soft = hex => shade(hex, 0.62);
   // one marble = a soft shadow + a shiny ball, kept upright (shine at top-left) however the board is turned
   function marble(p, x, y, parent) {
@@ -1728,13 +1760,15 @@ const CCNet = (() => {
   function setRotation(deg, animate = true) {
     const from = rotNow; rot = deg; // from where it is now, also when it is still turning
     cancelAnimationFrame(rotAnim);
-    if (!animate || from === deg) { applyRot(deg); return; }
+    const names = $('#seatNames');
+    if (!animate || from === deg) { applyRot(deg); showNames(); names.classList.remove('turning'); return; }
+    names.classList.add('turning');
     let t0 = null;
     const f = ts => {
       if (t0 === null) t0 = ts;
       const t = Math.min(1, (ts - t0) / 600), e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
       applyRot(from + (deg - from) * e);
-      if (t < 1) rotAnim = requestAnimationFrame(f);
+      if (t < 1) rotAnim = requestAnimationFrame(f); else { showNames(); names.classList.remove('turning'); }
     };
     rotAnim = requestAnimationFrame(f);
   }
