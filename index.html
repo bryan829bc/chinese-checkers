@@ -843,11 +843,13 @@ const CCNet = (() => {
 
   // the web database; tests and the trial page can put another one in its place
   function rest(base) {
-    const u = new URL(base), at = p => `${u.origin}/${p}.json${u.search}`;
+    const u = new URL(base), at = (p, more) => `${u.origin}/${p}.json${u.search}${more ? (u.search ? '&' : '?') + more : ''}`;
     const ask = async (method, p, body, keepalive) => {
+      // a PUT to another site makes the browser ask permission first, for every new address; sent as a POST it goes at once
+      const put = method === 'PUT';
       const c = new AbortController(), t = setTimeout(() => c.abort(), T.timeout);
       try {
-        const r = await fetch(at(p), { method, body: body === undefined ? undefined : JSON.stringify(body), signal: c.signal, cache: 'no-store', credentials: 'omit', keepalive: !!keepalive });
+        const r = await fetch(at(p, put ? 'x-http-method-override=PUT' : ''), { method: put ? 'POST' : method, body: body === undefined ? undefined : JSON.stringify(body), signal: c.signal, cache: 'no-store', credentials: 'omit', keepalive: !!keepalive });
         let data = null; try { data = await r.json(); } catch (e) { if (r.ok) throw e; }
         return { status: r.status, ok: r.ok, data: r.ok ? data : null };
       } catch (e) { return { status: 0, ok: false, data: null }; } finally { clearTimeout(t); }
