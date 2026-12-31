@@ -99,6 +99,11 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
 #resultList .steps small { display: block; font-size: 12px; color: #7a6a58; }
 @media (max-width: 900px) { #turnName .en { display: none; } }
 @media (max-width: 800px) { .btns { gap: 5px; } .btns button { padding: 8px 8px; font-size: 15px; min-width: 44px; } #turnName { font-size: 18px; } #bottomBar { padding: 8px 10px; gap: 6px; } }
+#turnSw { position: absolute; right: 10px; bottom: 6px; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 10px 6px 12px; font-size: 15px; border-radius: 22px; white-space: nowrap; z-index: 2; }
+#turnSw small { font-size: 11px; } #turnSw i { flex: none; width: 38px; height: 22px; border-radius: 11px; background: #2b2118; border: 1px solid #8a6f56; position: relative; transition: background .2s; }
+#turnSw i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #c9b7a0; transition: .2s; }
+#turnSw[aria-checked=true] i { background: #3f8f5a; border-color: #6cc08a; } #turnSw[aria-checked=true] i::after { left: 18px; background: #fff; }
+body.online #turnSw { display: none; }
 /* online play */
 @media (max-width: 600px) { #bottomBar .btns { width: 100%; } #bottomBar .btns button { flex: 1; padding: 6px 1px; font-size: 13px; white-space: nowrap; letter-spacing: -.3px; } #bottomBar .btns small { display: none; } }
 #netBar { display: none; } body.online #topBar { display: none; }
@@ -122,7 +127,7 @@ body.online #netBar { display: flex; align-items: center; justify-content: cente
 <body>
 <div id="topBar" class="bar"><div id="topTurn"></div></div>
 <div id="netBar"></div>
-<div id="stage"><svg id="board" role="application" aria-label="波子棋 board" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg></div>
+<div id="stage"><svg id="board" role="application" aria-label="波子棋 board" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg><button id="turnSw" role="switch" aria-checked="false"><span>自動轉向<small>Auto-turn</small></span><i></i></button></div>
 <div id="bottomBar" class="bar">
   <div class="left"><div id="turnName"></div><div id="placesBar"></div></div>
   <div class="btns">
@@ -151,7 +156,7 @@ body.online #netBar { display: flex; align-items: center; justify-content: cente
   <div id="voiceSel" class="seg"><button data-v="yue">廣東話</button><button data-v="en">English</button><button data-v="both">兩種都講<small>Both</small></button><button data-v="off">關<small>Off</small></button></div>
   <div id="recToggle"></div>
   <details id="moreOpts"><summary>⚙️ 更多設定 <span class="en">More options</span></summary>
-  <label class="opt"><input type="checkbox" id="optTurn"><span>棋盤轉向當前玩家<small>Turn the board to face whoever's turn it is</small></span></label>
+  <label class="opt"><input type="checkbox" id="optTurn"><span>自動轉向：輪到邊個，棋盤就轉向邊個（玩緊都開熄得）<small>Auto-turn: the board turns to face whoever's turn it is. You can switch it during a game too</small></span></label>
   <label class="opt"><input type="checkbox" id="optStay"><span>入咗對角唔可以再出<small>A marble that reaches its target corner stays in it</small></span></label>
   <label class="opt"><input type="checkbox" id="optLong"><span>跳棋（遠距離跳）<small>Long jumps: jump a marble far away if the line is clear on both sides. On unless you switch it off.</small></span></label>
   <label class="opt"><input type="checkbox" id="optSound"><span>波子聲效<small>Marble sounds when marbles hop and land</small></span></label>
@@ -1721,7 +1726,7 @@ const CCNet = (() => {
     svg.querySelectorAll('g.marble').forEach(g => g.setAttribute('transform', `rotate(${-a} ${g.dataset.x} ${g.dataset.y})`));
   }
   function setRotation(deg, animate = true) {
-    const from = rot; rot = deg;
+    const from = rotNow; rot = deg; // from where it is now, also when it is still turning
     cancelAnimationFrame(rotAnim);
     if (!animate || from === deg) { applyRot(deg); return; }
     let t0 = null;
@@ -1734,12 +1739,17 @@ const CCNet = (() => {
     rotAnim = requestAnimationFrame(f);
   }
   function faceCurrent() {
-    if (net || !prefs.autoTurn || st.over || isAI(st.turn)) return;
+    if (net || busy || !prefs.autoTurn || st.over || isAI(st.turn)) return; // a moving marble lands first; afterMove() then turns the board
     // rotate so the current player's home corner is at the bottom (corner 3)
     const want = (3 - st.players[st.turn].corner) * 60;
     let d = ((want - rot) % 360 + 540) % 360 - 180; // shortest way round
-    setRotation(rot + d);
+    if (d) { setRotation(rot + d); saveGame(); }
   }
+  function setAutoTurn(on) {
+    prefs.autoTurn = on; savePrefs(); showAutoTurn();
+    if (st) faceCurrent(); // off: the board stays as it is
+  }
+  function showAutoTurn() { $('#turnSw').setAttribute('aria-checked', !!prefs.autoTurn); }
 
   // ---------- input ----------
   function onTap(e) {
@@ -1958,7 +1968,9 @@ const CCNet = (() => {
   document.querySelectorAll('#counts button').forEach(b => b.onclick = () => { prefs.n = +b.dataset.n; savePrefs(); renderSetup(); });
   $('#optLong').onchange = e => { prefs.longJump = e.target.checked; savePrefs(); };
   $('#optStay').onchange = e => { prefs.stayInTarget = e.target.checked; savePrefs(); };
-  $('#optTurn').onchange = e => { prefs.autoTurn = e.target.checked; savePrefs(); if (st) { if (prefs.autoTurn) faceCurrent(); } };
+  $('#optTurn').onchange = e => setAutoTurn(e.target.checked);
+  $('#turnSw').onclick = () => { setAutoTurn(!prefs.autoTurn); toast(prefs.autoTurn ? '自動轉向已開，輪到邊個就轉向邊個 · Auto-turn on' : '自動轉向已關 · Auto-turn off'); };
+  showAutoTurn();
   $('#optSound').onchange = e => { prefs.sfx = e.target.checked; savePrefs(); if (e.target.checked) { unlockAudio(); testSound(); } };
   $('#testSound').onclick = e => { e.preventDefault(); unlockAudio(); testSound(); $('#testSoundNote').textContent = '聽唔到就調大 iPad 音量 · Turn the iPad volume up if you hear nothing'; };
   document.querySelectorAll('#voiceSel button').forEach(b => b.onclick = () => {
@@ -2079,7 +2091,7 @@ const CCNet = (() => {
     home.forEach(i => st.board[i] = 1);
     history = []; render(); saved = null;
   } else if (saved && saved.st && saved.st.board && saved.st.board.length === CC.N) {
-    st = saved.st; history = saved.history || []; render(); setRotation(saved.rot || 0, false);
+    st = saved.st; history = saved.history || []; render(); setRotation(saved.rot || 0, false); faceCurrent();
     if (st.over) openSetup(false); else scheduleAI(1500);
   } else if (!st) {
     st = CC.newGame(prefs.n); render(); openSetup(false);
