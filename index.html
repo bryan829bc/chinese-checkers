@@ -99,6 +99,19 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
 #resultList .steps small { display: block; font-size: 12px; color: #7a6a58; }
 @media (max-width: 900px) { #turnName .en { display: none; } }
 @media (max-width: 800px) { .btns { gap: 5px; } .btns button { padding: 8px 8px; font-size: 15px; min-width: 44px; } #turnName { font-size: 18px; } #bottomBar { padding: 8px 10px; gap: 6px; } }
+/* online play */
+@media (max-width: 600px) { #bottomBar .btns { width: 100%; } #bottomBar .btns button { flex: 1; padding: 6px 1px; font-size: 13px; white-space: nowrap; letter-spacing: -.3px; } #bottomBar .btns small { display: none; } }
+#netBar { display: none; } body.online #topBar { display: none; }
+body.online #netBar { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; min-height: 44px; padding: 6px 12px; font-size: 16px; }
+#netBar > span { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; } #netBar .sw { width: 18px; height: 18px; } #netBar button { min-height: 40px; padding: 6px 12px; font-size: 15px; }
+.wide { width: 100%; margin: 12px 0 4px; } dialog button.primary:disabled { opacity: .55; }
+#online .big { font-size: 20px; margin: 8px 0 4px; } #online .big b { font-size: 30px; letter-spacing: 2px; margin-left: 6px; -webkit-user-select: text; user-select: text; }
+#online input { font: inherit; font-size: 18px; padding: 12px; border-radius: 12px; border: 1px solid #d8ccb6; background: #fff; color: #2b2118; min-width: 0; -webkit-user-select: text; user-select: text; }
+.fld { display: block; font-weight: 600; margin: 12px 0 0; } .fld input { display: block; width: 100%; margin-top: 6px; font-weight: 400; } #online .en { color: #7a6a58; font-weight: 400; }
+.or { text-align: center; color: #7a6a58; margin: 14px 0 8px; } .codeRow { display: flex; gap: 8px; } .codeRow input { flex: 1; text-transform: uppercase; } .codeRow input::placeholder { text-transform: none; }
+.people { list-style: none; margin: 10px 0; padding: 0; } .people li { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid #e6dccb; font-size: 18px; } .people li b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .people small, .tag2 { color: #7a6a58; font-size: 14px; } .tag2 { margin-left: auto; white-space: nowrap; } .people button { min-height: 40px; min-width: 44px; padding: 4px 10px; }
+#online .seg { flex-wrap: wrap; }
+@media (orientation: landscape) and (max-height: 820px) { body.online #netBar { min-height: 36px; padding: 2px 12px; } }
 @media (orientation: landscape) and (max-height: 820px) {
   .bar { min-height: 50px; padding: 4px 14px; }
   #topBar { min-height: 36px; }
@@ -108,6 +121,7 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
 </head>
 <body>
 <div id="topBar" class="bar"><div id="topTurn"></div></div>
+<div id="netBar"></div>
 <div id="stage"><svg id="board" role="application" aria-label="波子棋 board" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg></div>
 <div id="bottomBar" class="bar">
   <div class="left"><div id="turnName"></div><div id="placesBar"></div></div>
@@ -124,6 +138,7 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
 
 <dialog id="setup">
   <h2>波子棋 <small>Chinese Checkers</small></h2>
+  <button id="onlineBtn" type="button" class="wide" hidden>🌐 連線玩，各自用自己部機<small>Play online, everyone on their own device</small></button>
   <h3>幾多人玩？ <span class="en">How many players?</span></h3>
   <div id="counts"><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button><button data-n="5">5</button><button data-n="6">6</button></div>
   <h3>玩法模式 <span class="en">Mode</span></h3>
@@ -146,6 +161,11 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
   <div class="row"><button id="resume">繼續呢局<small>Back to game</small></button><button id="start" class="primary">開始新局<small>Start new game</small></button></div>
 </dialog>
 
+<dialog id="online">
+  <h2>🌐 連線玩 <small>Play online</small></h2>
+  <div id="onlineBody"></div>
+</dialog>
+
 <dialog id="rules">
   <h2>玩法 <small>How to play</small></h2>
   <ul>
@@ -157,6 +177,7 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
     <li><b>贏：</b>最快將自己 10 粒波子全部擺入對角。如果有一兩粒別人嘅波子困死喺你個角、完全郁唔到，你填滿其餘空位都算完成。<span class="en">Win: be first to fill the opposite corner with your 10 marbles. If one or two other marbles are stuck in your corner with no move at all, filling every other hole there counts.</span></li>
     <li><b>🤖 電腦玩家：</b>開局時每隻顏色可以揀「人」、「電腦簡單」或者「電腦進階」，電腦會自己行。復原會返去上一個真人嗰步。<span class="en">Computer players: at setup each colour can be a person, an easy computer or a harder computer, and computers move by themselves. Undo goes back to the last person's move.</span></li>
     <li>3 人或以上會繼續玩到排晒名次。如果波子互相塞死，每人行咗十步都冇人行近啲，就按離對角距離排名。<span class="en">With 3 or more players the game goes on until every place is decided. If marbles block each other so that nobody gets closer for ten moves each, the remaining places go by distance from home.</span></li>
+    <li><b>🌐 連線玩：</b>喺「新局」撳「連線玩」，開間房，傳條連結俾朋友，大家用自己部機玩同一局。唔夠人可以加電腦。你行完、下一位未行之前可以復原。暫時離開、鎖機或者斷線，返嚟會自動接返。<span class="en">Play online: open a room from New game, send the link, and everyone plays on their own device. Computers can fill seats. You can undo until the next player moves. If you lose connection, you pick up where you left off.</span></li>
     <li><b>跳棋（遠距離跳，預設開）：</b>同一直線上，跳過遠處一粒波子，兩邊空位數目一樣先可以跳。可以喺「更多設定」熄。<span class="en">Long jumps (on by default): jump a distant marble on a straight line if the gaps on both sides are equal and empty. You can switch it off in More options.</span></li>
   </ul>
   <div class="row"><button id="listenBtn">▶ 聽玩法<small>Listen</small></button><button data-close class="primary">知道 <small>Got it</small></button></div>
@@ -712,6 +733,263 @@ function gameRecord(st, gl) {
 
 </script>
 <script>
+// 波子棋 online rooms, part 1: the room itself (no network and no screen code, so it can be tested on its own).
+// A room is a numbered list of events that is only ever added to. Every device replays the same list in the
+// same order, so every device ends on the same board. An event that isn't allowed at that point does nothing.
+//   join {n}      take the next free seat (or rename)       leave         give the seat up
+//   bot {a}       host adds a computer seat                 drop {s}      host takes a seat away (before the game)
+//   start {l,y,g,z} host starts: long jumps, stay in corner, record id and time
+//   move {f,t}    the player whose turn it is (or any seated person, for a computer seat)
+//   undo          the last person who moved takes that move back, until another person has moved
+//   sub {s}       a computer plays on for seat s            back          its owner takes the seat back
+//   claim {s}     someone without a seat takes over a person's seat (a new device)
+//   again         after the game: back to the waiting room with the same people
+const CCRoom = (() => {
+  const VERSION = 1, MAX = 6, SUB = 'hard';
+  const empty = () => ({ phase: 'none', seats: [], st: null, hist: [], games: 0, ok: false });
+  const human = x => !!(x && x.d);
+  const seatOf = (r, d) => d ? r.seats.findIndex(x => x.d === d) : -1;
+  // the host is the first person in the room who hasn't left
+  const hostOf = r => r.seats.findIndex(x => human(x) && !x.left);
+  const aiOf = x => x.d ? (x.sub ? SUB : null) : x.a;
+  const cut = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 14);
+  // a computer that stands in for a person shows in the game exactly like any computer player
+  const withSeats = (st, seats) => ({ ...st, players: st.players.map((pl, p) => ({ ...pl, name: seats[p].n, ai: aiOf(seats[p]) })) });
+  const setSeat = (r, s, change) => { const seats = r.seats.map((x, i) => i === s ? { ...x, ...change } : x); return { ...r, seats, st: r.phase === 'play' ? withSeats(r.st, seats) : r.st, ok: true }; }; // a finished game stays as it ended
+
+  // who may take back the last person's move, or -1
+  function undoer(r) {
+    if (r.phase !== 'play') return -1;
+    for (let i = r.hist.length - 1; i >= 0; i--) if (r.hist[i].d) { const s = seatOf(r, r.hist[i].d); return s === r.hist[i].p && !r.seats[s].sub ? s : -1; }
+    return -1;
+  }
+
+  function step(r0, e) {
+    const no = { ...r0, ok: false };
+    if (!e || typeof e !== 'object') return no;
+    const me = seatOf(r0, e.d), seated = me >= 0 && !r0.seats[me].left;
+    switch (e.k) {
+      case 'join': {
+        const n = cut(e.n); if (!e.d) return no;
+        if (r0.phase === 'none') return { ...r0, phase: 'lobby', seats: [{ d: e.d, n }], ok: true };
+        if (r0.phase !== 'lobby') return no;
+        if (me >= 0) return setSeat(r0, me, { n });
+        return r0.seats.length < MAX ? { ...r0, seats: [...r0.seats, { d: e.d, n }], ok: true } : no;
+      }
+      case 'leave': {
+        if (me < 0) return no;
+        if (r0.phase === 'lobby') return { ...r0, seats: r0.seats.filter((x, i) => i !== me), ok: true };
+        return r0.seats[me].left ? no : setSeat(r0, me, { left: true, sub: true });
+      }
+      case 'bot':
+        if (r0.phase !== 'lobby' || me !== hostOf(r0) || me < 0 || r0.seats.length >= MAX) return no;
+        return { ...r0, seats: [...r0.seats, { a: e.a === 'hard' ? 'hard' : 'easy', n: '' }], ok: true };
+      case 'drop':
+        if (r0.phase !== 'lobby' || me !== hostOf(r0) || me < 0 || e.s === me || !r0.seats[e.s]) return no;
+        return { ...r0, seats: r0.seats.filter((x, i) => i !== e.s), ok: true };
+      case 'start': {
+        if (r0.phase !== 'lobby' || me !== hostOf(r0) || me < 0 || r0.seats.length < 2) return no;
+        const st = CC.newGame(r0.seats.length, { names: r0.seats.map(x => x.n), ai: r0.seats.map(aiOf), longJump: e.l !== 0, stayInTarget: e.y !== 0 });
+        st.gl = { id: String(e.g || ''), t0: +e.z || 0 };
+        return { ...r0, phase: 'play', st, hist: [], games: r0.games + 1, ok: true };
+      }
+      case 'move': {
+        if (r0.phase !== 'play' || !seated) return no;
+        const st = r0.st, p = st.turn, bot = !!st.players[p].ai;
+        if (!bot && p !== me) return no;
+        if (st.board[e.f] !== p) return no;
+        let next; try { next = CC.applyMove(st, e.f, e.t); } catch (x) { return no; }
+        return { ...r0, st: next, hist: [...r0.hist, { st, p, d: bot ? '' : e.d }], phase: next.over ? 'over' : 'play', ok: true };
+      }
+      case 'undo': {
+        if (me < 0 || undoer(r0) !== me) return no;
+        let i = r0.hist.length - 1; while (!r0.hist[i].d) i--;
+        return { ...r0, st: withSeats(r0.hist[i].st, r0.seats), hist: r0.hist.slice(0, i), ok: true };
+      }
+      case 'sub':
+        if (r0.phase !== 'play' || !seated || e.s === me || !human(r0.seats[e.s]) || r0.seats[e.s].sub) return no;
+        return setSeat(r0, e.s, { sub: true });
+      case 'back':
+        if (r0.phase === 'lobby' || me < 0 || !r0.seats[me].sub) return no;
+        return setSeat(r0, me, { sub: false, left: false });
+      case 'claim':
+        if (r0.phase === 'lobby' || me >= 0 || !e.d || !human(r0.seats[e.s])) return no;
+        return setSeat(r0, e.s, { d: e.d, sub: false, left: false });
+      case 'again': {
+        if (r0.phase !== 'over' || !seated) return no;
+        const seats = r0.seats.filter(x => !x.left).map(x => x.d ? { d: x.d, n: x.n } : x);
+        return { ...r0, phase: 'lobby', seats, st: null, hist: [], ok: true };
+      }
+    }
+    return no;
+  }
+  return { VERSION, MAX, empty, step, seatOf, hostOf, undoer, human, cut, fold: list => list.reduce(step, empty()) };
+})();
+if (typeof module !== 'undefined') module.exports = CCRoom;
+</script>
+<script>
+// 波子棋 online rooms, part 2: carrying the room's events between devices.
+// The meeting point is a Firebase Realtime Database, used through its plain web address (no library needed).
+// The address below is public by nature, not a secret: its rules (online/rules.json in Bryan's project files)
+// only open a room to someone who has its 8-character code, never list rooms, and never let anything be rewritten.
+const CCNet = (() => {
+  const BASE = window.CC_NET_URL || '';
+  const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', SMALL = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  const T = Object.assign({ beat: 20000, stale: 50000, silent: 45000, timeout: 10000, retry: 1000 }, window.CC_NET_TIMES || {});
+  const NOW = { '.sv': 'timestamp' };
+  const rnd = (n, set) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x => set[x % set.length]).join(''); };
+  const key = i => 'e' + String(i).padStart(4, '0');
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  // the web database; tests and the trial page can put another one in its place
+  function rest(base) {
+    const u = new URL(base), at = p => `${u.origin}/${p}.json${u.search}`;
+    const ask = async (method, p, body, keepalive) => {
+      const c = new AbortController(), t = setTimeout(() => c.abort(), T.timeout);
+      try {
+        const r = await fetch(at(p), { method, body: body === undefined ? undefined : JSON.stringify(body), signal: c.signal, cache: 'no-store', credentials: 'omit', keepalive: !!keepalive });
+        let data = null; try { data = await r.json(); } catch (e) { if (r.ok) throw e; }
+        return { status: r.status, ok: r.ok, data: r.ok ? data : null };
+      } catch (e) { return { status: 0, ok: false, data: null }; } finally { clearTimeout(t); }
+    };
+    return {
+      get: p => ask('GET', p), put: (p, v, k) => ask('PUT', p, v, k), del: p => ask('DELETE', p),
+      stream(p, on) {
+        const es = new EventSource(at(p));
+        const got = kind => e => { let d = null; try { d = JSON.parse(e.data); } catch (x) {} on(kind, d); };
+        ['put', 'patch', 'keep-alive', 'cancel'].forEach(k => es.addEventListener(k, got(k)));
+        es.onopen = () => on('open'); es.onerror = () => on('error');
+        return () => { es.onerror = null; es.close(); };
+      }
+    };
+  }
+  const db = () => window.CC_NET_BACKEND || (BASE ? rest(BASE) : null);
+
+  const cleanCode = s => { s = String(s || '').toUpperCase(); const m = s.match(/R=([A-Z0-9-]+)/); return (m ? m[1] : s).replace(/[^A-Z0-9]/g, ''); };
+  const validCode = c => /^[A-HJ-NP-Z2-9]{8}$/.test(c);
+
+  // a new room, with its first person already in it
+  async function create(me, name) {
+    const d = db(); if (!d) return { status: 0 };
+    let r;
+    for (let i = 0; i < 4; i++) {
+      const code = rnd(8, LETTERS);
+      r = await d.put('rooms/' + code, { t: NOW, v: CCRoom.VERSION, e: { [key(0)]: { k: 'join', n: CCRoom.cut(name), d: me, i: rnd(8, SMALL) } } });
+      if (r.ok) return { ok: true, code };
+      if (r.status !== 401) await sleep(T.retry);
+    }
+    return { status: r.status };
+  }
+  const look = code => db().get('rooms/' + code);
+  const remove = code => db().del('rooms/' + code);
+
+  // one open room. on.events() after new events, on.change() when the link or anyone's presence changes, on.gone() when the room is no more
+  function open(code, me, on) {
+    const d = db(), path = 'rooms/' + code;
+    const s = { code, me, log: [], truth: CCRoom.empty(), peers: {}, live: false, offset: 0, closed: false, version: 0 }, opened = Date.now();
+    let ahead = {}, stop = null, heard = Date.now(), fails = 0, retryT = 0, queue = Promise.resolve(), linking = 0;
+
+    const setLive = v => { if (s.live !== v) { s.live = v; on.change(); } };
+    function absorb() {
+      let n = 0;
+      while (ahead[key(s.log.length)]) { const k = key(s.log.length), e = ahead[k]; delete ahead[k]; s.log.push(e); s.truth = CCRoom.step(s.truth, e); n++; }
+      if (n) on.events();
+    }
+    const offer = (k, e) => { const i = +String(k).slice(1); if (e && typeof e === 'object' && i >= s.log.length) ahead[k] = e; };
+    function whole(data) {
+      if (!data || !data.v) { if (!s.closed) { s.close(); on.gone('gone'); } return; }
+      s.version = data.v;
+      if (data.v !== CCRoom.VERSION) { s.close(); on.gone('version'); return; }
+      Object.assign(s.peers, data.p || {}); Object.keys(data.e || {}).sort().forEach(k => offer(k, data.e[k]));
+      absorb(); on.change();
+    }
+    function apply(p, data) {
+      const seg = p.split('/').filter(Boolean);
+      if (!seg.length) return whole(data);
+      if (seg[0] === 'e') { if (seg.length === 1) Object.keys(data || {}).sort().forEach(k => offer(k, data[k])); else if (seg.length === 2) offer(seg[1], data); absorb(); }
+      else if (seg[0] === 'p') { if (seg.length === 1) Object.assign(s.peers, data || {}); else if (seg.length === 2 && data) s.peers[seg[1]] = data; on.change(); }
+    }
+    function connect() {
+      if (s.closed) return;
+      clearTimeout(retryT); if (stop) stop();
+      const mine = ++linking; heard = Date.now();
+      stop = d.stream(path, (kind, m) => {
+        if (s.closed || mine !== linking) return;
+        heard = Date.now();
+        if (kind === 'error') return lost(mine);
+        if (kind === 'cancel') return lost(mine);
+        if (kind === 'put' && m) { fails = 0; setLive(true); apply(m.path, m.data); }
+        else if (kind === 'patch' && m) Object.keys(m.data || {}).forEach(k => apply(m.path.replace(/\/$/, '') + '/' + k, m.data[k]));
+      });
+    }
+    // The stream broke. Ask once the plain way (which also tells "no internet" from "the room is gone"), then link again.
+    // If a network never lets the stream through, this asking every few seconds still carries the game.
+    async function lost(mine) {
+      if (stop) stop(); stop = null; linking++;
+      const at = linking; fails++;
+      const r = await d.get(path);
+      if (s.closed || at !== linking) return;
+      if (r.ok || r.status === 401) { setLive(r.ok); whole(r.data); if (s.closed) return; } else setLive(false);
+      clearTimeout(retryT); retryT = setTimeout(connect, r.ok ? Math.min(T.retry * fails, 3000) : Math.min(T.retry * fails, 5000));
+    }
+    s.relink = () => { if (!s.closed) { fails = 0; connect(); beat(0); } };
+
+    // ---------- presence: a small "still here" note every 20 seconds, and an "away" note when the page is hidden ----------
+    async function beat(a) {
+      const r = await d.put(`${path}/p/${me}`, { t: NOW, a }, a === 1);
+      if (r.ok && r.data && typeof r.data.t === 'number') { s.offset = r.data.t - Date.now(); s.peers[me] = r.data; }
+    }
+    s.beat = beat;
+    // how long this device has been away, in ms (0 = here)
+    s.awayFor = dev => {
+      if (dev === me) return 0;
+      const p = s.peers[dev]; if (!p) return Date.now() - opened < 60000 ? 0 : Infinity;
+      const age = Date.now() + s.offset - p.t; return p.a || age > T.stale ? Math.max(1, age) : 0;
+    };
+    const pulse = setInterval(() => {
+      if (document.hidden) return;
+      beat(0);
+      if (stop && Date.now() - heard > T.silent) connect(); // the line went quiet without an error (phone asleep, network changed)
+      on.change();
+    }, T.beat);
+
+    // Add one event. The server refuses a number that is already taken, so two devices can never both be next:
+    // the later one takes in what it missed and tries again, but only if its event still makes sense.
+    s.send = (e, still) => {
+      const ev = { i: rnd(8, SMALL), ...e, d: me };
+      const ok = () => CCRoom.step(s.truth, ev).ok && (!still || still(s.truth));
+      const mine = () => s.log.some(x => x.i === ev.i);
+      const job = async () => {
+        let wait = T.retry;
+        for (let tries = 0; !s.closed; tries++) {
+          if (mine()) return true;
+          if (!ok()) return false;
+          const at = s.log.length; if (at > 9999) return false;
+          const r = await d.put(`${path}/e/${key(at)}`, ev);
+          if (s.closed) return false;
+          if (r.ok) { if (stop) setLive(true); if (at === s.log.length) { offer(key(at), ev); absorb(); } return true; }
+          if (r.status === 401 || r.status === 400) {
+            const g = await d.get(path); if (s.closed) return false;
+            if (g.ok || g.status === 401) { whole(g.data); if (s.closed) return false; }
+            if (mine()) return true;
+            if (g.ok && s.log.length === at) return false; // refused although the place is free: it will never be taken
+          } else { setLive(false); await sleep(wait); wait = Math.min(wait * 1.6, 5000); if (r.status === 0 && !stop) connect(); }
+        }
+        return false;
+      };
+      const p = queue.then(job, job); queue = p.catch(() => {}); return p;
+    };
+    s.close = () => { s.closed = true; if (stop) stop(); stop = null; clearInterval(pulse); clearTimeout(retryT); document.removeEventListener('visibilitychange', vis); window.removeEventListener('online', back); window.removeEventListener('pageshow', back); window.removeEventListener('pagehide', off); };
+    const back = () => s.relink(), off = () => { if (!s.closed) beat(1); };
+    const vis = () => { if (document.hidden) off(); else back(); };
+    document.addEventListener('visibilitychange', vis); window.addEventListener('online', back); window.addEventListener('pageshow', back); window.addEventListener('pagehide', off);
+    connect(); beat(document.hidden ? 1 : 0);
+    return s;
+  }
+  return { ready: () => !!db(), create, look, remove, open, cleanCode, validCode, id: n => rnd(n, SMALL), showCode: c => c.slice(0, 4) + '-' + c.slice(4) };
+})();
+</script>
+<script>
 // 波子棋 — screen, touch and saving
 (() => {
   const $ = s => document.querySelector(s);
@@ -727,7 +1005,7 @@ function gameRecord(st, gl) {
   // after that, whatever the players choose in More options is kept.
   if ((prefs.defaults || 0) < 2) { prefs.longJump = true; prefs.sfx = true; prefs.defaults = 2; try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch (e) {} }
   const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch (e) {} };
-  const saveGame = () => { try { localStorage.setItem(SAVE, JSON.stringify({ st, history: history.slice(-60), rot })); } catch (e) {} };
+  const saveGame = () => { if (net) return; try { localStorage.setItem(SAVE, JSON.stringify({ st, history: history.slice(-60), rot })); } catch (e) {} };
 
   const el = (tag, attrs = {}, parent) => {
     const e = document.createElementNS(SVGNS, tag);
@@ -737,8 +1015,289 @@ function gameRecord(st, gl) {
   };
   const color = p => CC.COLORS[st.players[p].color];
   const isAI = p => !!(st && st.players[p] && st.players[p].ai);
-  const pname = p => st.players[p].name || (isAI(p) ? `🤖 電腦${color(p).zh}色${st.players[p].ai === 'hard' ? '（進階）' : '（簡單）'}` : `玩家 ${p + 1} Player ${p + 1}`);
+  const pname = p => net && room.seats[p] && room.seats[p].d ? seatName(p) + (st.players[p].ai ? '（🤖 代行）' : '') : st.players[p].name || (isAI(p) ? `🤖 電腦${color(p).zh}色${st.players[p].ai === 'hard' ? '（進階）' : '（簡單）'}` : `玩家 ${p + 1} Player ${p + 1}`);
   const swatch = p => `<span class="sw" style="--c:${color(p).hex}"></span>`;
+
+  // ---------- online play: everyone on their own device ----------
+  // `net` is the open room (null = the usual game on one device). `room` is the room as this screen shows it;
+  // it can be a move behind the real one while a marble is still travelling. The one-device game is kept aside and comes back on leaving.
+  const ONLINE = 'cc-online-v1', MYROOMS = 'cc-online-rooms-v1', DEVICE = 'cc-online-device-v1';
+  let net = null, room = null, shown = 0, flight = null, parked = null, botFor = '', botAt = 0, netTick = 0, asked = -1, wantSeat = true, leaving = false, joinCode = '', wasOver = false;
+  const store = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const stored = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+  let deviceId = stored(DEVICE, '');
+  if (!/^[a-z0-9]{16}$/.test(deviceId)) { deviceId = CCNet.id(16); store(DEVICE, deviceId); }
+  const mySeat = () => net && room ? CCRoom.seatOf(room, net.me) : -1;
+  const seated = () => mySeat() >= 0 && !room.seats[mySeat()].left;
+  // may this device move for player p?
+  const canMove = p => !isAI(p) && (!net || (room.phase === 'play' && mySeat() === p));
+  const seatName = i => cap(room.seats[i].n) || `玩家 ${i + 1}`;
+  const cap = s => String(s || '').trim();
+  const awaySeats = () => room.seats.map((x, i) => i).filter(i => room.seats[i].d && !room.seats[i].sub && net.awayFor(room.seats[i].d) > 0);
+
+  function enterRoom(code) {
+    if (net) return;
+    saveGame();
+    parked = { st, history, rot };
+    joinCode = '';
+    clearTimeout(aiTimer); clearTimeout(idleTimer);
+    room = CCRoom.empty(); shown = 0; flight = null; botFor = ''; asked = -1; wantSeat = true; leaving = false; wasOver = false; selected = -1; moves = new Map(); busy = false; history = [];
+    net = CCNet.open(code, deviceId, { events: pump, change: () => { refreshNet(); mySeatCheck(); scheduleBot(); }, gone });
+    store(ONLINE, { code, at: Date.now() });
+    try { window.history.replaceState(null, '', '#r=' + code); } catch (e) {}
+    document.body.classList.add('online'); setMenuBtn();
+    waitingBoard(); render();
+    clearInterval(netTick); netTick = setInterval(() => { if (!net) return; store(ONLINE, { code, at: Date.now() }); refreshNet(); scheduleBot(); }, 5000);
+    openOnline();
+  }
+  // back to the game that was on this device before
+  function exitRoom() {
+    if (!net) return;
+    clearInterval(netTick); clearTimeout(aiTimer); clearTimeout(idleTimer);
+    net.close(); net = null; room = null; flight = null; busy = false; selected = -1; moves = new Map();
+    store(ONLINE, null);
+    try { window.history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    document.body.classList.remove('online'); setMenuBtn();
+    st = parked.st; history = parked.history; resetGuide(); render(); setRotation(parked.rot || 0, false); parked = null; scheduleAI(1500);
+    ['#online', '#results'].forEach(d => { if ($(d).open) $(d).close(); });
+  }
+  function gone(why) {
+    exitRoom(); openSetup(true);
+    toast(why === 'version' ? '遊戲版本唔同，請大家完全閂咗個 app 再開 · Everyone needs the newest version: close and reopen the game' : '呢間房已經冇咗 · This room is closed', 5000);
+  }
+  // before the game starts: a board set out for the people who are here
+  function waitingBoard() {
+    const n = Math.max(2, room.seats.length);
+    st = CC.newGame(n, { names: room.seats.map(x => x.n), ai: room.seats.map(x => x.a || null), longJump: true });
+    history = []; selected = -1; moves = new Map();
+    faceMe(false);
+  }
+  // my own corner is always the one nearest me
+  function faceMe(animate = true) {
+    const me = mySeat(); if (me < 0 || !st.players[me]) return;
+    const want = (3 - st.players[me].corner) * 60;
+    setRotation(rot + (((want - rot) % 360 + 540) % 360 - 180), animate);
+  }
+
+  // Show the room's events one by one. When several have piled up (just joined, phone was locked) go straight to the latest board.
+  function pump() {
+    if (!net || busy) return;
+    let jumped = false, sync = false, began = false; const here = net;
+    while (net && shown < net.log.length) {
+      const e = net.log[shown], was = room, next = CCRoom.step(was, e), behind = net.log.length - shown - 1;
+      if (e.k === 'move' && next.ok && !document.hidden && behind < 3 && !jumped && !sync) {
+        const land = () => { if (net !== here) return; shown++; room = next; st = next.st; history = []; busy = false; selected = -1; moves = new Map(); clack('land'); render(); recordOnline(); afterMove(); refreshNet(); pump(); };
+        if (flight && flight.i === e.i) { flight = null; land(); return; } // my own move: already travelled on this screen
+        flight = null; busy = true;
+        const p = st.turn, path = next.st.lastMove.path;
+        // show which marble is about to go, then let it travel
+        selected = e.f; moves = new Map(); render();
+        setTimeout(() => { if (net === here) travel(path, p, land); }, window.CC_FAST ? 1 : 350);
+        return;
+      }
+      shown++; room = next;
+      if (!next.ok) continue;
+      if (e.k === 'move') { jumped = true; flight = null; recordOnline(); continue; }
+      sync = true;
+      if (e.k === 'start') { resetGuide(); began = true; }
+      if (e.k === 'drop' && was.seats[e.s].d === net.me) { wantSeat = false; toast('房主請咗你離開 · The host removed you', 3000); }
+      if (e.k === 'join' && e.d === net.me) wantSeat = true;
+      if (behind > 2) continue; // catching up: no announcements
+      const who = CCRoom.seatOf(was, e.d), nm = who >= 0 ? cap(was.seats[who].n) : cap(e.n);
+      if (e.k === 'start') { if (!behind) startOnline(); }
+      else if (e.k === 'undo') { toast(`↶ ${nm} 收回咗一步 · took the move back`); tick(330); say('undo', true); }
+      else if (e.k === 'join' && who < 0 && e.d !== net.me) toast(`${nm} 入咗房 · joined`);
+      else if (e.k === 'leave' && e.d !== net.me) toast(`${nm} 離開咗 · left`, 2600);
+      else if (e.k === 'sub') toast(`🤖 電腦暫時代 ${cap(was.seats[e.s].n)} 行 · Computer plays for now`, 2600);
+      else if ((e.k === 'back' || e.k === 'claim') && e.d !== net.me) toast(`${cap(was.seats[e.k === 'claim' ? e.s : who].n)} 返咗嚟 · is back`);
+    }
+    if (!net) return;
+    if (jumped || sync) {
+      if (room.phase === 'lobby') { if ($('#results').open) $('#results').close(); waitingBoard(); render(); if (seated() || !room.seats.length) openOnline(); }
+      else if (room.st) {
+        st = room.st; history = []; selected = -1; moves = new Map(); render(); faceMe(jumped ? false : true);
+        if (room.phase === 'play') { if ($('#results').open) $('#results').close(); if ((jumped || began) && $('#online').open && seated()) $('#online').close(); }
+        else if (!wasOver) showResults();
+        armIdle();
+      }
+      wasOver = room.phase === 'over';
+    }
+    refreshNet(); mySeatCheck(); scheduleBot();
+  }
+  function mySeatCheck() {
+    if (!net || leaving || !net.live || document.hidden || shown < net.log.length || !shown || asked === shown) return;
+    const me = mySeat();
+    // my seat was handed to a computer while I was away: take it back now that this screen is in use again
+    if (me >= 0 && room.phase !== 'lobby' && room.seats[me].sub) { asked = shown; net.send({ k: 'back' }); }
+    // I came in the middle of a game and a new one is being set up: take a seat
+    else if (me < 0 && room.phase === 'lobby' && wantSeat && room.seats.length < CCRoom.MAX) { asked = shown; net.send({ k: 'join', n: CCRoom.cut(prefs.onName) }); }
+  }
+  function startOnline() {
+    resetGuide(); remindedAt = -1; wasOver = false;
+    st = room.st; history = [];
+    ['#online', '#results'].forEach(d => { if ($(d).open) $(d).close(); });
+    render(); faceMe(); tick(660); prefetchClips();
+    say(['start' + st.n, ...(st.players.some(pl => pl.ai) ? ['cpu_intro'] : []), ...(seated() ? [prefs.hints ? 'hints_on' : 'hints_off'] : [])], true);
+    armIdle();
+  }
+  // my own move: the marble goes at once, while the room is told; it only counts once the room has it
+  function netMove(from, to) {
+    const path = moves.get(to); if (!path || busy) return;
+    const p = st.turn, no = st.moveNo, before = st.board.join(), i = CCNet.id(8);
+    let landed = false, answer = null;
+    flight = { i }; busy = true; selected = -1; moves = new Map(); render();
+    const here = net, settle = () => {
+      if (net !== here || !landed || answer === null) return;
+      busy = false;
+      if (!answer) { flight = null; render(); toast('盤面啱啱變咗，請再行過 · The board just changed, try again', 2600); }
+      pump();
+    };
+    travel(path, p, () => { landed = true; settle(); });
+    net.send({ k: 'move', f: from, t: to, i }, r => r.st && r.st.moveNo === no && r.st.board.join() === before).then(ok => { answer = ok; settle(); });
+  }
+  // Computer seats: the host's device moves for them. If the host is away the next person's device does it, a few seconds later.
+  // If two devices ever answer together, the room keeps only the first.
+  function scheduleBot() {
+    if (!net || !room || room.phase !== 'play' || !isAI(st.turn) || !seated() || busy || shown < net.log.length) return;
+    const id = `${room.games}/${shown}`; if (botFor === id && Date.now() - botAt < 20000) return; botFor = id; botAt = Date.now();
+    clearTimeout(aiTimer);
+    const here = room.seats.map((x, i) => i).filter(i => room.seats[i].d && !room.seats[i].left && !room.seats[i].sub && net.awayFor(room.seats[i].d) === 0);
+    const rank = Math.max(0, here.indexOf(mySeat())), at = shown;
+    const slow = window.CC_FAST ? 300 : 6000, base = window.CC_FAST ? 5 : st.justFinished >= 0 ? 2200 : 1100;
+    let waited = 0;
+    const go = () => {
+      if (!net || room.phase !== 'play' || shown !== at || busy) return;
+      if (vBusy && !window.CC_FAST && (waited += 200) < 3000) { aiTimer = setTimeout(go, 200); return; }
+      const m = CC.aiMove(st, st.players[st.turn].ai), no = st.moveNo;
+      if (m) net.send({ k: 'move', f: m.from, t: m.to }, r => r.st && r.st.moveNo === no).then(ok => { if (!ok && shown === at) botFor = ''; });
+    };
+    aiTimer = setTimeout(go, base + rank * slow);
+  }
+  // A finished online game goes to the score Sheet once: from the host's device only.
+  function recordOnline() {
+    if (!net || room.phase !== 'over' || mySeat() < 0 || CCRoom.hostOf(room) !== mySeat()) return;
+    try { const rec = gameRecord(room.st, room.st.gl); if (rec) GameLog.finish(rec); } catch (e) { console.warn(e); }
+  }
+
+  // ---------- online: the line above the board, and the room window ----------
+  const AWAY_ASK = window.CC_AWAY_ASK || 30000;
+  let barWas = '';
+  function refreshNet() {
+    if (!net) return;
+    const me = mySeat(), away = awaySeats(), t = room.phase === 'play' ? st.turn : -1;
+    let h = '', btn = '';
+    if (!net.live) h = '📶 連線中… <span class="en">Connecting…</span>';
+    else if (me >= 0 && t >= 0 && away.includes(t)) {
+      h = `💤 <b>${esc(seatName(t))}</b> 暫時離開咗 <span class="en">is away</span>`;
+      if (net.awayFor(room.seats[t].d) > AWAY_ASK) btn = `<button id="subBtn">🤖 電腦代行<small>Computer plays</small></button>`;
+    } else if (me < 0 && room.phase !== 'lobby') { h = '👀 你喺度睇緊 <span class="en">You are watching</span>'; if (freeSeats().length) btn = '<button id="seatBtn">坐返入去<small>Take my seat</small></button>'; }
+    else if (me >= 0 && st.players[me]) h = `🌐 你係 ${swatch(me)} ${color(me).zh}色 <span class="en">You are ${color(me).en}</span>` + (away.length ? ` · 💤 ${away.map(i => esc(seatName(i))).join('、')}` : '');
+    if (h + btn !== barWas) {
+      barWas = h + btn; $('#netBar').innerHTML = `<span>${h}</span>${btn}`;
+      const b = $('#subBtn'); if (b) b.onclick = () => { b.disabled = true; net.send({ k: 'sub', s: t }); };
+      const c = $('#seatBtn'); if (c) c.onclick = openOnline;
+    }
+    if ($('#online').open) renderOnline();
+  }
+  // seats a person without one may take over (a new phone, or a browser that forgot): their owner is away or replaced
+  const freeSeats = () => room.phase === 'lobby' || mySeat() >= 0 ? [] : room.seats.map((x, i) => i).filter(i => room.seats[i].d && (room.seats[i].sub || net.awayFor(room.seats[i].d) > 0));
+  function setMenuBtn() { $('#menuBtn').innerHTML = net ? '🌐 房間<small>Room</small>' : '☰ 新局<small>New game</small>'; }
+
+  function openOnline() { renderOnline(true); if (!$('#online').open) $('#online').showModal(); }
+  let onlineWas = '';
+  function renderOnline(force) {
+    const box = $('#onlineBody'), inRoom = !!net, me = mySeat();
+    let h = '';
+    const btns = (...b) => `<div class="row">${b.join('')}</div>`;
+    const nameRow = `<label class="fld">你個名 <span class="en">Your name</span><input id="onName" maxlength="14" autocomplete="off" value="${esc(prefs.onName || '')}" placeholder="例如 Bryan"></label>`;
+    if (!inRoom && joinCode) h = `<p class="big">入房 <b>${CCNet.showCode(joinCode)}</b></p>${nameRow}${btns('<button data-do="close">唔入喇<small>Cancel</small></button>', '<button data-do="join" class="primary">入房<small>Join</small></button>')}`;
+    else if (!inRoom) h = `<p class="hint">各自用自己部電話或者 iPad 玩同一局，2 至 6 個人，唔夠人可以加電腦。 · Everyone plays the same game on their own device.</p>${nameRow}
+      <button data-do="create" class="primary wide">開新房<small>Open a room</small></button>
+      <p class="or">或者入朋友間房 · or join a friend's room</p>
+      <div class="codeRow"><input id="onCode" maxlength="60" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="房號 Code"><button data-do="joinCode">入房<small>Join</small></button></div>
+      ${btns('<button data-do="close">返回<small>Back</small></button>')}`;
+    else {
+      const lobby = room.phase === 'lobby', host = CCRoom.hostOf(room), isHost = me >= 0 && me === host, wait = room.phase === 'none' || (lobby && me < 0 && wantSeat && room.seats.length < CCRoom.MAX);
+      const rows = room.seats.map((x, i) => {
+        const c = CC.COLORS[i], bot = !!x.a, away = x.d && !x.sub && net.awayFor(x.d) > 0;
+        const tag = bot ? (x.a === 'hard' ? '進階' : '簡單') : x.left ? '離開咗 · 電腦代行' : x.sub ? '電腦代行中' : away ? '💤 暫時離開' : i === me ? '你 You' : '🟢 喺度';
+        return `<li><span class="sw" style="--c:${c.hex}"></span><b>${bot ? '🤖 電腦' : esc(seatName(i))}</b>${i === host ? ' <small>房主</small>' : ''}<span class="tag2">${tag}</span>${lobby && isHost && i !== me ? `<button data-do="drop" data-s="${i}" aria-label="remove">✕</button>` : ''}</li>`;
+      }).join('');
+      h = `<p class="big">房號 <b>${CCNet.showCode(net.code)}</b></p><button data-do="share" class="wide">📤 傳條連結俾朋友<small>Send the link</small></button>`;
+      if (wait) h += `<p class="hint">${net.live ? '入緊房…' : '📶 連線中…'}</p>`;
+      h += `<ul class="people">${rows}</ul>`;
+      if (lobby && isHost) {
+        if (room.seats.length < CCRoom.MAX) h += `<div class="seg"><button data-do="bot" data-a="easy">＋🤖 簡單<small>Easy computer</small></button><button data-do="bot" data-a="hard">＋🤖 進階<small>Harder computer</small></button></div>`;
+        h += btns('<button data-do="leave">離開<small>Leave</small></button>', `<button data-do="start" class="primary" ${room.seats.length < 2 ? 'disabled' : ''}>${room.seats.length < 2 ? '等緊朋友入房' : `開始（${room.seats.length} 個玩）`}<small>${room.seats.length < 2 ? 'Waiting for players' : 'Start'}</small></button>`);
+      } else if (lobby) h += `<p class="hint">${me >= 0 ? `等緊房主 ${esc(cap(room.seats[host] && room.seats[host].n))} 撳開始 · Waiting for the host to start` : room.seats.length >= CCRoom.MAX ? '呢間房坐滿咗 6 個，你可以睇住玩 · The room is full, you can watch' : ''}</p>${btns(me < 0 && !wantSeat ? '<button data-do="rejoin" class="primary">入返房<small>Join again</small></button>' : '', '<button data-do="leave">離開<small>Leave</small></button>')}`;
+      else {
+        const free = freeSeats();
+        if (free.length) h += `<p class="hint">換咗部機？揀返你自己嗰個位： · New device? Take your own seat:</p><div class="seg">${free.map(i => `<button data-do="claim" data-s="${i}">${esc(seatName(i))}</button>`).join('')}</div>`;
+        if (me < 0) h += '<p class="hint">呢局已經開始咗，你可以睇，下一局就入得。 · This game has started. Watch now and join the next one.</p>';
+        h += btns('<button data-do="leave">離開房間<small>Leave the room</small></button>', '<button data-do="close" class="primary">返去棋盤<small>Back to the board</small></button>');
+      }
+    }
+    if (!force && h === onlineWas) return;
+    onlineWas = h; box.innerHTML = h;
+    const nm = $('#onName'); if (nm) nm.oninput = () => { prefs.onName = nm.value.trim(); savePrefs(); };
+    box.querySelectorAll('[data-do]').forEach(b => b.onclick = ev => { ev.preventDefault(); unlockAudio(); onlineDo(b.dataset.do, b); });
+  }
+  const needName = () => { if (cap(prefs.onName)) return false; toast('請先入你個名 · Please type your name first'); $('#onName').focus(); return true; };
+  async function onlineDo(what, b) {
+    if (what === 'close') { $('#online').close(); if (!net) { joinCode = ''; clearHash(); if (st.over || !st.moveNo) openSetup(st.moveNo > 0); } return; }
+    if (what === 'create') {
+      if (needName()) return;
+      b.disabled = true;
+      const r = await CCNet.create(deviceId, prefs.onName);
+      if (!r.ok) { b.disabled = false; toast('開唔到房，睇下有冇上網 · Could not open a room. Check the internet.', 3500); return; }
+      const old = stored(MYROOMS, []); store(MYROOMS, [...old, { code: r.code, t: Date.now() }].slice(-40));
+      enterRoom(r.code); return;
+    }
+    if (what === 'join' || what === 'joinCode') {
+      if (needName()) return;
+      const code = what === 'join' ? joinCode : CCNet.cleanCode($('#onCode').value);
+      if (!CCNet.validCode(code)) { toast('房號係 8 個英文字母或數字 · The code has 8 letters or numbers', 2600); return; }
+      b.disabled = true;
+      const r = await CCNet.look(code);
+      b.disabled = false;
+      if (!r.ok || !r.data) { toast(r.status === 0 ? '連唔到線，睇下有冇上網 · No connection' : '搵唔到呢間房，睇下房號啱唔啱 · No such room. Check the code.', 3500); return; }
+      enterRoom(code); // a seat is taken in mySeatCheck once the room is here
+      return;
+    }
+    if (!net) return;
+    if (what === 'share') return share();
+    if (what === 'rejoin') { wantSeat = true; asked = -1; mySeatCheck(); return; }
+    if (what === 'bot') return void net.send({ k: 'bot', a: b.dataset.a });
+    if (what === 'drop') return void net.send({ k: 'drop', s: +b.dataset.s });
+    if (what === 'claim') { await net.send({ k: 'claim', s: +b.dataset.s }); if ($('#online').open) $('#online').close(); return; }
+    if (what === 'start') { b.disabled = true; const g = GameLog.begin('chinese-checkers'); await net.send({ k: 'start', l: prefs.longJump ? 1 : 0, y: prefs.stayInTarget ? 1 : 0, g: g.id, z: g.t0 }); if (net) renderOnline(true); return; }
+    if (what === 'leave') {
+      if (room.phase === 'play' && seated() && !b.dataset.sure) { b.dataset.sure = 1; b.innerHTML = '真係離開？<small>電腦會代你行 · Tap again to leave</small>'; return; }
+      const s = net; b.disabled = true; leaving = true;
+      if (mySeat() >= 0) await Promise.race([s.send({ k: 'leave' }), new Promise(r => setTimeout(r, 2500))]);
+      if (net === s) { exitRoom(); openSetup(true); }
+    }
+  }
+  const clearHash = () => { try { window.history.replaceState(null, '', location.pathname + location.search); } catch (e) {} };
+  async function share() {
+    const url = location.href.split('#')[0] + '#r=' + net.code, text = `波子棋：嚟同我一齊玩！房號 ${CCNet.showCode(net.code)}`;
+    if (navigator.share) { try { await navigator.share({ title: '波子棋', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(`${text}\n${url}`); toast('連結已經複製咗，貼俾朋友就得 · Link copied', 2600); } catch (e) { toast(`房號 ${CCNet.showCode(net.code)}`, 5000); }
+  }
+  // opened from a friend's link, or reopened in the middle of an online game
+  function onlineBoot() {
+    if (!CCNet.ready()) return false;
+    $('#onlineBtn').hidden = false;
+    // tidy away rooms this device opened more than a day ago (the names in them go too)
+    const mine = stored(MYROOMS, []), old = mine.filter(r => Date.now() - r.t > 25 * 3600e3);
+    if (old.length) { store(MYROOMS, mine.filter(r => !old.includes(r))); old.forEach(r => CCNet.remove(r.code)); }
+    const code = CCNet.cleanCode((location.hash.match(/^#r=(.+)/) || [])[1]), last = stored(ONLINE, null);
+    const lastOK = last && CCNet.validCode(last.code) && Date.now() - last.at < 3 * 3600e3;
+    if (lastOK && (!code || code === last.code)) { if ($('#setup').open) $('#setup').close(); enterRoom(last.code); return true; }
+    if (CCNet.validCode(code)) { joinCode = code; if ($('#setup').open) $('#setup').close(); openOnline(); return true; }
+    return false;
+  }
+  window.addEventListener('hashchange', () => { const c = CCNet.cleanCode((location.hash.match(/^#r=(.+)/) || [])[1]); if (CCNet.ready() && CCNet.validCode(c) && !(net && net.code === c)) { if (net) exitRoom(); if ($('#setup').open) $('#setup').close(); joinCode = c; openOnline(); } });
 
   // ---------- sound ----------
   // Marble sounds, made in the browser (no recording needed): a wooden "tock" when a marble lands,
@@ -980,7 +1539,7 @@ function gameRecord(st, gl) {
   let idleTimer = 0, remindedAt = -1;
   function armIdle(delay) {
     clearTimeout(idleTimer);
-    if (!st || st.over || isAI(st.turn) || window.CC_FAST && !window.CC_IDLE_TEST) return;
+    if (!st || st.over || !canMove(st.turn) || window.CC_FAST && !window.CC_IDLE_TEST) return; // online: only the device of the player whose turn it is
     if (remindedAt === st.moveNo) return; // already reminded this turn
     const turn = st.turn, moveNo = st.moveNo;
     idleTimer = setTimeout(function check() {
@@ -990,7 +1549,7 @@ function gameRecord(st, gl) {
       say(turnKey(turn), true);
     }, delay ?? IDLE_MS);
   }
-  document.addEventListener('pointerdown', () => { if (st && !st.over && !isAI(st.turn)) armIdle(); }, true);
+  document.addEventListener('pointerdown', () => { if (st && !st.over && canMove(st.turn)) armIdle(); }, true);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) armIdle(); });
   function hopKey(hops) {
     if (hops >= 9) return pickVar('hopmany', ['hopmany_a', 'hopmany_b', 'hopmany_c']);
@@ -1140,12 +1699,14 @@ function gameRecord(st, gl) {
     const nameBox = $('#turnName'), top = $('#topTurn');
     let html;
     if (st.over) html = `🏁 完場 Game over`;
+    else if (net && room.phase !== 'play') html = '⏳ 等緊開始 <span class="en">Waiting to start</span>';
+    else if (net && canMove(st.turn)) html = `${swatch(st.turn)} <b>輪到你</b> <span class="en">· Your turn</span>`;
     else html = `${swatch(st.turn)} 輪到 <b>${esc(pname(st.turn))}</b> <span class="en">· ${color(st.turn).zh} ${color(st.turn).en}'s turn</span>`;
     nameBox.innerHTML = html; top.innerHTML = html;
     const placed = st.players.map((pl, p) => p).filter(p => st.places[p]).sort((a, b) => st.places[a] - st.places[b]);
     $('#placesBar').innerHTML = placed.map(p => `<span class="pl">${swatch(p)}${medal(st.places[p])} ${esc(pname(p))}</span>`).join('');
-    $('#undo').disabled = !history.length || busy;
-    document.body.classList.toggle('faceoff', st.n === 2);
+    $('#undo').disabled = net ? busy || mySeat() < 0 || CCRoom.undoer(room) !== mySeat() : !history.length || busy;
+    document.body.classList.toggle('faceoff', st.n === 2 && !net);
   }
   const medal = k => ['', '🥇', '🥈', '🥉'][k] || `第${k}名`;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1170,7 +1731,7 @@ function gameRecord(st, gl) {
     rotAnim = requestAnimationFrame(f);
   }
   function faceCurrent() {
-    if (!prefs.autoTurn || st.over || isAI(st.turn)) return;
+    if (net || !prefs.autoTurn || st.over || isAI(st.turn)) return;
     // rotate so the current player's home corner is at the bottom (corner 3)
     const want = (3 - st.players[st.turn].corner) * 60;
     let d = ((want - rot) % 360 + 540) % 360 - 180; // shortest way round
@@ -1181,11 +1742,13 @@ function gameRecord(st, gl) {
   function onTap(e) {
     e.preventDefault();
     unlockAudio();
+    if (net && room.phase === 'lobby') { openOnline(); return; }
     if (busy || st.over) return;
     if (isAI(st.turn)) { toast(`🤖 ${pname(st.turn)} 諗緊… · Computer is thinking…`); return; }
     const i = +e.target.dataset.i;
     if (Number.isNaN(i)) return;
-    if (selected >= 0 && moves.has(i)) return doMove(selected, i);
+    if (!canMove(st.turn)) { toast(mySeat() < 0 ? '你喺度睇緊 · You are watching' : `未到你，而家輪到 ${pname(st.turn)} · Not your turn yet`); return; }
+    if (selected >= 0 && moves.has(i)) return net ? netMove(selected, i) : doMove(selected, i);
     if (st.board[i] === st.turn) {
       if (i === selected) { selected = -1; moves = new Map(); render(); return; }
       selected = i; moves = CC.movesFor(st, i);
@@ -1223,21 +1786,28 @@ function gameRecord(st, gl) {
     const p = st.turn;
     selected = -1; moves = new Map();
     render();
-    const still = gMarbles.querySelector(`[data-i="${from}"]`);
-    if (still) still.remove();
-    const [sx, sy] = pos(from);
-    const m = marble(p, sx, sy, gFx);
-    const hop = window.CC_FAST ? 2 : path.length > 2 ? 230 : 200;
-    let k = 0, t0 = null, done = false;
-    const finish = () => {
-      if (done) return; done = true;
-      clearTimeout(safety);
+    travel(path, p, () => {
+      if (net) return; // an online room was opened meanwhile; this game waits as it was
       history.push(st);
       st = CC.applyMove(st, from, to);
       busy = false;
       clack('land');
       render(); saveGame();
       afterMove();
+    });
+  }
+  // the marble goes along its path, hop by hop, then land() is called once
+  function travel(path, p, land) {
+    const still = gMarbles.querySelector(`[data-i="${path[0]}"]`);
+    if (still) still.remove();
+    const [sx, sy] = pos(path[0]);
+    const m = marble(p, sx, sy, gFx);
+    const hop = window.CC_FAST ? 2 : path.length > 2 ? 230 : 200;
+    let k = 0, t0 = null, done = false;
+    const finish = () => {
+      if (done) return; done = true;
+      clearTimeout(safety);
+      land();
     };
     // if the animation is held up (app in background, slow frame), the move still lands
     const safety = setTimeout(finish, hop * (path.length - 1) + 800);
@@ -1260,6 +1830,7 @@ function gameRecord(st, gl) {
   let aiTimer = 0;
   const dialogsOpen = () => [...document.querySelectorAll('dialog')].some(d => d.open);
   function scheduleAI(delay) {
+    if (net) { scheduleBot(); return; }
     clearTimeout(aiTimer);
     if (!st || st.over || !isAI(st.turn)) return;
     const wait = window.CC_FAST ? 5 : (delay ?? 1100);
@@ -1321,7 +1892,7 @@ function gameRecord(st, gl) {
     }
     if (st.skipped && st.skipped.length) st.skipped.forEach(p => toast(`${pname(p)} 冇棋可行，跳過 · No move, skipped`, 2600));
     if (st.over && st.stalemate) toast('波子互相塞死，冇人可以再前進，按距離排名 · Marbles are blocked, so places go by distance from home', 4200);
-    if (st.over) { fanfare(); setTimeout(showResults, 700); return; }
+    if (st.over) { fanfare(); const over = st; wasOver = true; setTimeout(() => { if (st === over) showResults(); }, 700); return; }
     faceCurrent();
     scheduleAI(st.justFinished >= 0 ? 2200 : undefined);
   }
@@ -1336,6 +1907,7 @@ function gameRecord(st, gl) {
 
   // ---------- buttons ----------
   $('#undo').onclick = () => {
+    if (net) { const len = room.hist.length; if (!busy) net.send({ k: 'undo' }, r => r.hist.length === len).then(ok => { if (!ok && net) toast('太遲喇，下一位已經行咗 · Too late, the next player has moved', 2600); }); return; }
     if (!history.length || busy) return;
     clearTimeout(aiTimer);
     st = history.pop();
@@ -1345,7 +1917,10 @@ function gameRecord(st, gl) {
   };
   $('#flip').onclick = () => { setRotation(rot + 180); saveGame(); };
   $('#hintBtn').onclick = () => { unlockAudio(); setHints(!prefs.hints); };
-  $('#menuBtn').onclick = () => openSetup(true);
+  $('#menuBtn').onclick = () => net ? openOnline() : openSetup(true);
+  $('#onlineBtn').onclick = () => { $('#setup').close(); joinCode = ''; openOnline(); };
+  // closing the window with a keyboard: never leave an empty screen behind
+  $('#online').addEventListener('cancel', e => { if (!net) { e.preventDefault(); onlineDo('close'); } });
   $('#rulesBtn').onclick = () => $('#rules').showModal();
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
@@ -1428,12 +2003,15 @@ function gameRecord(st, gl) {
       if (!st.gl) st.gl = GameLog.begin('chinese-checkers'); // a game started on the older version
       saveGame();
       let rec = null; try { rec = gameRecord(st, st.gl); } catch (e) { console.warn(e); }
-      if (rec) { GameLog.finish(rec); GameLog.talk($('#talkBox'), rec, i => pname(i)); GameLog.panel($('#recPanel'), rec.gid); }
+      const sender = !net || (mySeat() >= 0 && CCRoom.hostOf(room) === mySeat()); // online: one device sends, not every device
+      if (rec) { if (sender) GameLog.finish(rec); GameLog.talk($('#talkBox'), rec, i => pname(i)); GameLog.panel($('#recPanel'), sender ? rec.gid : ''); }
       else { $('#talkBox').innerHTML = ''; $('#recPanel').innerHTML = ''; }
     } else { $('#talkBox').innerHTML = ''; $('#recPanel').innerHTML = ''; }
     renderAnalysis();
     $('#results').classList.toggle('many', st.n >= 5);
-    $('#results').showModal();
+    $('#again').hidden = !!net && !seated();
+    $('#newSetup').innerHTML = net ? '房間<small>Room</small>' : '新設定<small>New setup</small>';
+    if (!$('#results').open) $('#results').showModal();
   }
 
   // the analysis under the results: a few highlights, a short table, and more on a tap
@@ -1481,8 +2059,8 @@ function gameRecord(st, gl) {
     $('#statMoreWrap').hidden = true; $('#moreStats').innerHTML = '更多分析 ▾ <small>More</small>';
   }
   $('#moreStats').onclick = () => { const w = $('#statMoreWrap'); w.hidden = !w.hidden; $('#moreStats').innerHTML = w.hidden ? '更多分析 ▾ <small>More</small>' : '收埋 ▴ <small>Less</small>'; };
-  $('#again').onclick = () => { $('#results').close(); $('#start').onclick(); };
-  $('#newSetup').onclick = () => { $('#results').close(); openSetup(false); };
+  $('#again').onclick = () => { $('#results').close(); if (net) { net.send({ k: 'again' }); return; } $('#start').onclick(); };
+  $('#newSetup').onclick = () => { $('#results').close(); if (net) { openOnline(); return; } openSetup(false); };
 
   // ---------- start ----------
   buildBoard(); setMuteBtn(); setHintBtn(); loadManifest(); setTimeout(prefetchClips, 1500);
@@ -1503,11 +2081,12 @@ function gameRecord(st, gl) {
   } else if (!st) {
     st = CC.newGame(prefs.n); render(); openSetup(false);
   }
+  onlineBoot();
   // no pinch / double-tap zoom on the board
   document.addEventListener('gesturestart', e => e.preventDefault());
   document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.__cc = { get st() { return st; }, get busy() { return busy; }, isAI, doMove: (a, b) => { moves = CC.movesFor(st, a); doMove(a, b); } };
+  window.__cc = { get st() { return st; }, get busy() { return busy; }, get net() { return net; }, get room() { return room; }, get shown() { return shown; }, get flight() { return flight; }, isAI, doMove: (a, b) => { moves = CC.movesFor(st, a); if (net) netMove(a, b); else doMove(a, b); } };
 })();
 
 </script>
