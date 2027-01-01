@@ -117,6 +117,7 @@ body.online #netBar { display: flex; align-items: center; justify-content: cente
 #online .big { font-size: 20px; margin: 8px 0 4px; } #online .big b { font-size: 30px; letter-spacing: 2px; margin-left: 6px; -webkit-user-select: text; user-select: text; }
 #online input { font: inherit; font-size: 18px; padding: 12px; border-radius: 12px; border: 1px solid #d8ccb6; background: #fff; color: #2b2118; min-width: 0; -webkit-user-select: text; user-select: text; }
 .fld { display: block; font-weight: 600; margin: 12px 0 0; } .fld input { display: block; width: 100%; margin-top: 6px; font-weight: 400; } #online .en { color: #7a6a58; font-weight: 400; }
+.whoBtn b { font-size: 20px; } .seatPick { display: inline-flex; align-items: center; gap: 6px; max-width: 60%; font-size: 18px; } .seatPick b { min-width: 0; }
 .or { text-align: center; color: #7a6a58; margin: 14px 0 8px; } .codeRow { display: flex; gap: 8px; } .codeRow input { flex: 1; text-transform: uppercase; } .codeRow input::placeholder { text-transform: none; }
 .people { list-style: none; margin: 10px 0; padding: 0; } .people li { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid #e6dccb; font-size: 18px; } .people li b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .people small, .tag2 { color: #7a6a58; font-size: 14px; } .tag2 { margin-left: auto; white-space: nowrap; } .people button { min-height: 40px; min-width: 44px; padding: 4px 10px; }
 #online .seg { flex-wrap: wrap; }
@@ -533,6 +534,131 @@ if (typeof module !== 'undefined') module.exports = CC;
 
 </script>
 <script>
+// Player picker, shared by the six iPad games (same file in every game; do not edit per game). Not for 巢中手記.
+// Players tap their name instead of typing it. NO NAMES ARE IN THIS FILE: the list lives in the owner's private Sheet
+// (玩家名單). The Sheet hands it only to a device its owner has accepted, and the device keeps a copy for playing offline.
+// A device without the list (not accepted yet, or offline the first time) simply lets people type, as before.
+// Only while the owner has opened the door for an hour in the Sheet, such a device asks once for the six-digit number shown there.
+//   GameNames.wire(selector, isPerson)  the seats' name boxes; isPerson(box) false = a computer seat (optional)
+//   GameNames.full(name)                the whole name behind the short one on screen (the recorder uses it)
+//   GameNames.labels()                  the short names and guests, or [] when this device has no list
+//   GameNames.choose(title, taken, cb)  pick one name, e.g. for a seat in an online room
+(function (root) {
+  'use strict';
+  var URL_ = 'https://script.google.com/macros/s/AKfycbwB7atkeyUkrARbJBoNfRWgNO1QpB0NgLHnZbNuP7ItOFoa4LoygxkRvmRXvjwOzXYc/exec';
+  var LIVE = !!root.location && /(^|\.)github\.io$/.test(root.location.hostname || ''), cfg = { url: LIVE ? URL_ : '' };
+  var DEV = 'gamelog-device-v1', KEEP = 'gamenames-v1', LATER = 'gamenames-later-v1', GUESTS = 5, doc = root.document, busy = false, last = 0;
+  function safe(f) { return function () { try { return f.apply(null, arguments); } catch (e) { try { console.warn('people', e); } catch (x) {} } }; }
+  function get(k, d) { try { var v = JSON.parse(root.localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+  function put(k, v) { try { if (v === null) root.localStorage.removeItem(k); else root.localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function device() { // the same number the recorder uses: one device, one line in the Sheet
+    var d = get(DEV, ''), a, i; if (/^[a-z0-9]{24}$/.test(d)) return d; a = new Uint8Array(24); d = '';
+    if (root.crypto && root.crypto.getRandomValues) root.crypto.getRandomValues(a); else for (i = 0; i < 24; i++) a[i] = Math.random() * 256;
+    for (i = 0; i < 24; i++) d += (a[i] % 36).toString(36); put(DEV, d); return d;
+  }
+  function kind() {
+    var n = root.navigator || {}, u = n.userAgent || '', t = n.maxTouchPoints || 0;
+    return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (/Macintosh/.test(u) && t > 1) ? 'iPad' : /Android/.test(u) ? 'Android' : /Macintosh/.test(u) ? 'Mac' : /Windows/.test(u) ? 'PC' : '其他';
+  }
+  function key(s) { return String(s == null ? '' : s).normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase(); }
+
+  // [[whole name, other names...]] -> short names: the first name, with as much of the surname as it takes to tell two people apart
+  function people() {
+    var L = get(KEEP, {}).list; if (!Array.isArray(L)) return [];
+    L = L.filter(function (p) { return Array.isArray(p) && p[0]; }).map(function (p) { return { full: String(p[0]), other: p.slice(1).map(key) }; });
+    L.sort(function (a, b) { return key(a.full) < key(b.full) ? -1 : 1; });
+    L.forEach(function (p) {
+      var w = p.full.split(' '), rest = w.slice(1).join(' '), n = 0, mates = L.filter(function (q) { return q !== p && key(q.full.split(' ')[0]) === key(w[0]); });
+      while (n < rest.length && mates.length && (!n || mates.some(function (q) { return key(q.full.split(' ').slice(1).join(' ').slice(0, n)) === key(rest.slice(0, n)); }))) n++;
+      p.label = (n ? w[0] + ' ' + rest.slice(0, n) : w[0]).slice(0, 12);
+    });
+    return L;
+  }
+  function guests() { for (var a = [], i = 1; i <= GUESTS; i++) a.push('訪客' + i); return a; }
+  function labels() { var L = people(); return L.length ? L.map(function (p) { return p.label; }).concat(guests()) : []; }
+  function find(v) { var k = key(v); if (!k) return null; var L = people(), a = L.filter(function (p) { return key(p.label) === k || key(p.full) === k; }); if (!a.length) a = L.filter(function (p) { return p.other.indexOf(k) >= 0; }); return a.length === 1 ? a[0] : null; }
+  function full(v) { var p = find(v); return p ? p.full : v; }
+  function label(v) { var p = find(v); return p ? p.label : String(v || '').trim(); }
+
+  function send(code) {
+    var app = cfg.app || ((root.location && root.location.pathname || '').split('/').filter(String)[0] || ''), b = { v: 1, act: 'names', dev: device(), kind: kind(), game: app }; if (code) b.code = code;
+    return root.fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow', credentials: 'omit', body: JSON.stringify(b) }).then(function (r) { return r.json(); });
+  }
+  function take(a) { if (a && a.ok && a.st === 'names' && Array.isArray(a.list)) { put(KEEP, { list: a.list.slice(0, 80) }); return true; } if (a && a.ok && a.st) put(KEEP, null); return false; } // no longer accepted: the copy goes too
+  function refresh() {
+    if (busy || !cfg.url || !root.fetch || (root.navigator && root.navigator.onLine === false)) return;
+    var has = !!get(KEEP, {}).list, now = Date.now(); if (last && now - last < (has ? 600000 : 15000)) return; last = now; busy = true;
+    send().then(safe(function (a) { take(a); if (a && a.ok && a.st === 'code' && get(LATER, 0) !== a.door) ask(a.door); })).catch(function () {}).then(function () { busy = false; });
+  }
+  // asked once: closing it, or too many wrong tries, leaves it alone until the owner opens the door again
+  function ask(door) {
+    if (doc.querySelector('.gnD')) return; css();
+    var d = doc.createElement('dialog'), wait = false, close = function () { if (d.open) d.close(); d.remove(); }; d.className = 'gnD gnC';
+    d.innerHTML = '<form class="ask"><h3>入密碼，攞玩家名單 <small>Enter the code</small></h3><p>喺 Sheet「裝置」頁最頂嗰 6 個數字。</p><input inputmode="numeric" autocomplete="off" maxlength="7" aria-label="Code"><p class="msg" role="status"></p><div class="end"><button type="button">今次唔使 Skip</button><button type="submit" class="ok">確定 OK</button></div></form>';
+    var box = d.querySelector('input'), msg = d.querySelector('.msg'), ok = d.querySelector('.ok'), skip = d.querySelector('[type=button]');
+    var end = function (t) { put(LATER, door); msg.textContent = t; ok.hidden = true; box.hidden = true; skip.textContent = '閂 Close'; };
+    skip.onclick = function () { put(LATER, door); close(); }; d.addEventListener('cancel', function () { put(LATER, door); d.remove(); });
+    ['click', 'keydown', 'keyup', 'keypress', 'input', 'change', 'pointerdown'].forEach(function (t) { d.addEventListener(t, function (e) { e.stopPropagation(); }); });
+    d.querySelector('form').onsubmit = safe(function (e) {
+      e.preventDefault(); e.stopPropagation(); var c = box.value.normalize('NFKC').replace(/\D/g, ''); if (wait) return; if (c.length !== 6) { msg.textContent = '要 6 個數字'; return; }
+      wait = true; msg.textContent = '對緊…'; send(c).then(safe(function (a) {
+        wait = false; if (take(a)) { close(); return; }
+        if (a && a.st === 'wrong') { msg.textContent = '唔啱，仲可以試 ' + a.left + ' 次'; box.value = ''; box.focus(); } else if (a && a.st === 'locked') end('試錯太多次，要等下次開放'); else if (a && a.ok) end('開放時間已經完咗'); else msg.textContent = '未連到，等陣再試';
+      })).catch(function () { wait = false; msg.textContent = '未連到網，等陣再試'; });
+    });
+    doc.body.appendChild(d); if (d.showModal) d.showModal(); else d.setAttribute('open', ''); box.focus();
+  }
+
+  // ---------- the picker ----------
+  var CSS = '.gnD{border:0;padding:0;border-radius:18px;width:min(760px,94vw);max-height:92vh;background:#fffdf8;color:#222;box-shadow:0 12px 50px #0008;font-family:inherit;text-align:left}.gnD::backdrop{background:#0008}.gnD *{box-sizing:border-box}' +
+    '.gnD .top{position:sticky;top:0;background:#fffdf8;padding:14px 16px 10px;border-bottom:1px solid #e6dfd0;z-index:1}.gnD h3{margin:0 0 8px;font-size:20px;color:#222}.gnD h3 small{font-size:13px;color:#666;font-weight:400}' +
+    '.gnD .seats{display:flex;flex-wrap:wrap;gap:6px}.gnD button{font:inherit;color:#222;border:2px solid #d9d0bd;background:#fff;border-radius:12px;min-height:48px;padding:6px 12px;cursor:pointer;touch-action:manipulation;margin:0;box-shadow:none;width:auto}' +
+    '.gnD .seats button{min-width:78px;font-size:15px;line-height:1.25}.gnD .seats small{display:block;font-size:12px;color:#777}.gnD .seats .on{border-color:#1a73e8;background:#e8f0fe;box-shadow:0 0 0 2px #1a73e855}' +
+    '.gnD .names{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;padding:12px 16px}.gnD .names button{font-size:18px;min-height:54px;padding:4px 6px;position:relative}.gnD .names .used{background:#e7f4e8;border-color:#8fc79a}.gnD .names .used small{display:block;font-size:12px;color:#2e7d32}.gnD .names .g{background:#f6f2ea;font-size:16px}' +
+    '.gnD .gs{padding-top:0;grid-template-columns:repeat(5,1fr)}.gnD .end{display:flex;gap:10px;justify-content:flex-end;padding:4px 16px 16px;position:sticky;bottom:0;background:#fffdf8}.gnD .end .ok{background:#1a73e8;border-color:#1a73e8;color:#fff;min-width:120px}.gnC{width:min(420px,92vw)}.gnD .ask{padding:16px 0 0;margin:0}.gnD .ask h3,.gnD .ask p{margin:0 16px 8px;font-size:16px;color:#222}.gnD .ask h3{font-size:20px}.gnD .ask .msg{color:#b31412;min-height:24px}.gnD .ask input{display:block;margin:6px 16px;width:calc(100% - 32px);font:inherit;font-size:28px;letter-spacing:6px;text-align:center;padding:8px;border:2px solid #d9d0bd;border-radius:12px;background:#fff;color:#222}.gnD [hidden]{display:none!important}';
+  function css() { if (doc.getElementById('gnCss')) return; var st = doc.createElement('style'); st.id = 'gnCss'; st.textContent = CSS; doc.head.appendChild(st); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function sheet(title, seats, at, done, one) { // seats: [{v: name, tag: '1'}]
+    var d = doc.createElement('dialog'); d.className = 'gnD'; css();
+    var L = labels(), np = L.length - GUESTS, close = function () { if (d.open) d.close(); d.remove(); };
+    var draw = function () {
+      var who = {}; seats.forEach(function (s, i) { if (s.v) who[key(label(s.v))] = i; });
+      d.innerHTML = '<div class="top"><h3>' + title + '</h3>' + (one ? '' : '<div class="seats">' + seats.map(function (s, i) { return '<button type="button" data-s="' + i + '"' + (i === at ? ' class="on"' : '') + '><small>' + esc(s.tag) + '</small>' + (s.v ? esc(label(s.v)) : '？') + '</button>'; }).join('') + '</div>') + '</div>' +
+        '<div class="names">' + L.map(function (n, i) { var u = who[key(n)]; return (i === np ? '</div><div class="names gs">' : '') + '<button type="button" data-n="' + i + '" class="' + (u != null ? 'used' : '') + (i >= np ? ' g' : '') + '">' + esc(n) + (u != null ? '<small>' + (one ? '有人揀咗' : '✓ ' + esc(seats[u].tag)) + '</small>' : '') + '</button>'; }).join('') + '</div>' +
+        '<div class="end">' + (!one && seats[at] && seats[at].v ? '<button type="button" data-x="1">清除呢個位<small> Clear</small></button>' : '') + '<button type="button" class="ok" data-ok="1">' + (one ? '取消 Cancel' : '完成 Done') + '</button></div>';
+    };
+    d.addEventListener('click', safe(function (e) {
+      var b = e.target.closest ? e.target.closest('button') : null; e.stopPropagation(); if (!b) { if (e.target === d) close(); return; }
+      if (b.dataset.ok) return close();
+      if (b.dataset.s != null) { at = +b.dataset.s; return draw(); }
+      if (b.dataset.x) { seats[at].v = ''; done(at, ''); return draw(); }
+      var n = L[+b.dataset.n], u = -1; seats.forEach(function (s, i) { if (s.v && key(label(s.v)) === key(n)) u = i; });
+      if (one) { if (u >= 0) return; close(); return done(n); }
+      if (u === at) return draw();
+      if (u >= 0) { var mine = seats[at].v || ''; seats[u].v = mine; done(u, mine); } // already sitting somewhere: the two seats change places, so nobody is ever in twice
+      seats[at].v = n; done(at, n);
+      for (var k = 1, nx = -1; k <= seats.length; k++) { var q = (at + k) % seats.length; if (!seats[q].v) { nx = q; break; } }
+      if (nx < 0) return close(); at = nx; draw();
+    }));
+    draw(); doc.body.appendChild(d); if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  }
+  function wire(sel, isPerson) {
+    var boxes = function () { return Array.prototype.filter.call(doc.querySelectorAll(sel), function (x) { return (!isPerson || isPerson(x)) && x.offsetParent !== null; }); };
+    var open = function (e) {
+      var x = e.target.closest ? e.target.closest(sel) : null; if (!x || (isPerson && !isPerson(x)) || !labels().length) return; // no list on this device: type as before
+      e.preventDefault(); e.stopPropagation(); x.blur(); if (e.type !== 'click' || doc.querySelector('.gnD')) return;
+      var B = boxes(), set = function (i, v) { B[i].value = v; ['input', 'change'].forEach(function (t) { B[i].dispatchEvent(new root.Event(t, { bubbles: true })); }); };
+      sheet('撳名入座 <small>Tap a name · 跟座位次序撳就得</small>', B.map(function (b, i) { return { v: b.value.trim(), tag: (i + 1) + ' 號位' }; }), Math.max(0, B.indexOf(x)), safe(set));
+    };
+    ['pointerdown', 'mousedown', 'focusin', 'click'].forEach(function (t) { doc.addEventListener(t, safe(function (e) { if (t === 'focusin') { var x = e.target.closest && e.target.closest(sel); if (x && labels().length && (!isPerson || isPerson(x))) x.blur(); return; } open(e); }), true); }); // the keyboard never opens
+  }
+  function choose(title, taken, cb) { if (!labels().length) return false; sheet(esc(title), (taken || []).map(function (v) { return { v: v, tag: '' }; }), 0, safe(cb), true); return true; }
+
+  root.GameNames = { wire: safe(wire), full: function (v) { try { return full(v); } catch (e) { return v; } }, labels: function () { try { return labels(); } catch (e) { return []; } }, choose: safe(choose), refresh: safe(refresh), _test: function (url, app) { cfg.url = url; cfg.app = app; last = 0; } };
+  if (root.addEventListener && doc) { root.addEventListener('online', safe(refresh)); doc.addEventListener('visibilitychange', safe(function () { if (!doc.hidden) refresh(); })); root.setTimeout(safe(refresh), 800); }
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>
 // Shared game recorder (same file in every game; only the address line differs)
 // Game record sender, shared by the iPad games (same file in every game; do not edit per game).
 // It hands one finished game to the score Sheet. It never blocks or breaks play: every call is safe to make,
@@ -589,7 +715,7 @@ if (typeof module !== 'undefined') module.exports = CC;
     var left = { turn: 2, best: 8, cost: 8, ask: 3 }, talk = (o.talk || []).filter(function (x) { return x && x.t && left[x.k]-- > 0; });
     if (talk.length > 18) { var keep = talk.filter(function (x) { return x.k === 'turn' || x.k === 'ask'; }), mv = talk.filter(function (x) { return x.k === 'best' || x.k === 'cost'; }).slice(0, 13); talk = keep.filter(function (x) { return x.k === 'turn'; }).concat(mv, keep.filter(function (x) { return x.k === 'ask'; })); }
     return { gid: gl.id || '', game: game, t0: gl.t0 || 0, win: o.win, opt: String(o.opt || '').trim(), part: o.part ? 1 : 0, g: o.g || {},
-      players: o.players.map(function (p) { return { name: p.kind === 'human' ? person(p.name) : '', kind: p.kind, place: p.place, role: p.role, m: p.m || {} }; }),
+      players: o.players.map(function (p) { return { name: p.kind === 'human' ? person(root.GameNames ? root.GameNames.full(p.name) : p.name) : '', kind: p.kind, place: p.place, role: p.role, m: p.m || {} }; }),
       talk: talk.map(function (x) { var y = { k: x.k, t: String(x.t).slice(0, 160) }; if (x.g) { y.g = 1; y.w = String(x.w || '').slice(0, 100); } return y; }) };
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -708,13 +834,25 @@ if (typeof module !== 'undefined') module.exports = CC;
 function gameRecord(st, gl) {
   var A = null; try { A = CC.analyse(st); } catch (e) {}
   var P = A && A.players, people = [], T = [], best = {}, s = null, i;
+  // one decision of a kind: k = times handled well, kn = times it came up
+  var D_ = function (m, k, ok) { m[k + 'n'] = (m[k + 'n'] || 0) + 1; m[k] = (m[k] || 0) + (ok ? 1 : 0); };
+  // a line chart of the game: at most 48 points a line, always keeping the last one
+  var few_ = function (L) { var q = Math.max(1, Math.ceil((L.length - 1) / 47)); return L.filter(function (v, i) { return i % q === 0 || i === L.length - 1; }); };
+  var X = st.players.map(function () { return {}; }), ser = null;
   st.players.forEach(function (x, p) { if (!x.ai) people.push(p); });
   if (P) { // each person's move that gained the most rows
     s = CC.newGame(st.n, { longJump: st.opts.longJump, stayInTarget: st.opts.stayInTarget });
+    var s0 = s, start = s.players.map(function (x, p) { return CC.distScore(s0, s0.board, p); }), own = st.players.map(function () { return 0; });
+    var far = function (p) { return s.places[p] ? 100 : Math.max(0, Math.min(99, Math.round((start[p] - CC.distScore(s, s.board, p)) / (start[p] || 1) * 100))); }, now = st.players.map(function () { return 0; });
+    ser = st.players.map(function () { return [0]; });
     for (i = 0; i < st.log.length; i += 4) {
       var f = parseInt(st.log.substr(i, 2), 36), t = parseInt(st.log.substr(i + 2, 2), 36), p = s.turn, tip = CC.tip[s.players[p].target], g = CC.hexDist(f, tip) - CC.hexDist(t, tip);
       if (!best[p] || g > best[p].g) best[p] = { g: g, at: s.moveNo + 1 };
-      s = CC.applyMove(s, f, t);
+      // what else was possible this turn, by rows gained only
+      var home = CC.cornerCells[s.players[p].target].filter(function (j) { return s.board[j] === p; }).length, top = -99; own[p]++;
+      CC.allMoves(s).forEach(function (m) { var z = CC.hexDist(m.from, tip) - CC.hexDist(m.to, tip); if (z > top) top = z; });
+      if (home >= 8) D_(X[p], 'pe', g > 0); else { var ok = top - g < 3; D_(X[p], own[p] <= 8 ? 'po' : 'pm', ok); if (top >= 6) D_(X[p], 'lc', top - g <= 2); if (own[p] > 3 && Math.max.apply(null, now) - now[p] >= 10) D_(X[p], 'bh', ok); }
+      s = CC.applyMove(s, f, t); now[p] = far(p); if (s.moveNo % st.n === 0 || s.over) now.forEach(function (v, q) { ser[q].push(v); });
     }
     if (A.leader >= 0) T.push({ k: 'turn', t: A.changes ? '領先換過 ' + A.changes + ' 次，全局第 ' + A.leadFrom + ' 步起 {' + A.leader + '} 一直領先到完場' : '{' + A.leader + '} 由頭帶到尾' });
     people.forEach(function (p) {
@@ -730,14 +868,16 @@ function gameRecord(st, gl) {
     var w = st.places.indexOf(1), r = st.places.indexOf(2), fm = st.finishMoves || [];
     if (fm[w] && fm[r] && fm[r] - fm[w] <= 3) T.push({ k: 'ask', t: '{' + w + '} 同 {' + r + '} 只差 ' + (fm[r] - fm[w]) + ' 步。你覺得邊一步分咗勝負？' });
   }
-  return GameLog.record('chinese-checkers', gl, {
+  var rec = GameLog.record('chinese-checkers', gl, {
     opt: (st.opts.longJump ? '鏡像長跳' : ''), part: P ? 0 : 1,
     g: { moves: st.moveNo, lead: A ? A.changes : 0, stale: st.stalemate ? 1 : 0 },
     players: st.players.map(function (x, p) {
       var a = P ? P[p] : null, fin = CC.hasFinished(st, p) || (st.finishMoves && st.finishMoves[p]) ? 1 : 0;
-      return { name: x.name, kind: x.ai || 'human', place: st.places[p], m: a ? { moves: a.moves, fin: fin, hop: a.maxHops, rows: a.gain, back: a.back + a.side, miss: a.misses, given: a.given, used: a.used } : { fin: fin } };
+      return { name: x.name, kind: x.ai || 'human', place: st.places[p], m: a ? Object.assign({ moves: a.moves, fin: fin, hop: a.maxHops, rows: a.gain, back: a.back + a.side, miss: a.misses, given: a.given, used: a.used, out: a.stillHome ? null : a.lastOut }, X[p]) : { fin: fin } };
     }), talk: T
   });
+  if (ser) rec.ser = { x: '輪', l: ser.map(function (v, q) { return '{' + q + '}'; }), s: ser.map(few_), n: ser[0].length - 1, pct: 1 };
+  return rec;
 }
 
 </script>
@@ -746,6 +886,7 @@ function gameRecord(st, gl) {
 // A room is a numbered list of events that is only ever added to. Every device replays the same list in the
 // same order, so every device ends on the same board. An event that isn't allowed at that point does nothing.
 //   join {n}      take the next free seat (or rename)       leave         give the seat up
+//   join {n,s}    the host gives the person in seat s a name
 //   bot {a}       host adds a computer seat                 drop {s}      host takes a seat away (before the game)
 //   start {l,y,g,z} host starts: long jumps, stay in corner, record id and time
 //   move {f,t}    the player whose turn it is (or any seated person, for a computer seat)
@@ -754,7 +895,7 @@ function gameRecord(st, gl) {
 //   claim {s}     someone without a seat takes over a person's seat (a new device)
 //   again         after the game: back to the waiting room with the same people
 const CCRoom = (() => {
-  const VERSION = 1, MAX = 6, SUB = 'hard';
+  const VERSION = 2, MAX = 6, SUB = 'hard';
   const empty = () => ({ phase: 'none', seats: [], st: null, hist: [], games: 0, ok: false });
   const human = x => !!(x && x.d);
   const seatOf = (r, d) => d ? r.seats.findIndex(x => x.d === d) : -1;
@@ -762,6 +903,8 @@ const CCRoom = (() => {
   const hostOf = r => r.seats.findIndex(x => human(x) && !x.left);
   const aiOf = x => x.d ? (x.sub ? SUB : null) : x.a;
   const cut = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 14);
+  const same = (a, b) => String(a).normalize('NFKC').toLowerCase() === String(b).normalize('NFKC').toLowerCase();
+  const inUse = (r, n, but) => r.seats.some((x, i) => i !== but && human(x) && x.n && same(x.n, n)); // nobody sits in a room twice
   // a computer that stands in for a person shows in the game exactly like any computer player
   const withSeats = (st, seats) => ({ ...st, players: st.players.map((pl, p) => ({ ...pl, name: seats[p].n, ai: aiOf(seats[p]) })) });
   const setSeat = (r, s, change) => { const seats = r.seats.map((x, i) => i === s ? { ...x, ...change } : x); return { ...r, seats, st: r.phase === 'play' ? withSeats(r.st, seats) : r.st, ok: true }; }; // a finished game stays as it ended
@@ -780,10 +923,15 @@ const CCRoom = (() => {
     switch (e.k) {
       case 'join': {
         const n = cut(e.n); if (!e.d) return no;
+        if (me >= 0 && (r0.phase === 'lobby' || r0.phase === 'play')) { // a name for someone who already sits here: my own, or (host) anyone's
+          const s = e.s == null ? me : e.s;
+          if (r0.seats[me].left || (s !== me && me !== hostOf(r0)) || !human(r0.seats[s]) || (n && inUse(r0, n, s))) return no;
+          return setSeat(r0, s, { n });
+        }
+        if (e.s != null) return no;
         if (r0.phase === 'none') return { ...r0, phase: 'lobby', seats: [{ d: e.d, n }], ok: true };
         if (r0.phase !== 'lobby') return no;
-        if (me >= 0) return setSeat(r0, me, { n });
-        return r0.seats.length < MAX ? { ...r0, seats: [...r0.seats, { d: e.d, n }], ok: true } : no;
+        return r0.seats.length < MAX ? { ...r0, seats: [...r0.seats, { d: e.d, n: n && inUse(r0, n, -1) ? '' : n }], ok: true } : no; // a name that is taken: sits down without one
       }
       case 'leave': {
         if (me < 0) return no;
@@ -839,7 +987,7 @@ if (typeof module !== 'undefined') module.exports = CCRoom;
 <script>
 // 波子棋 online rooms, part 2: carrying the room's events between devices.
 // The meeting point is a Firebase Realtime Database, used through its plain web address (no library needed).
-// The address below is public by nature, not a secret: its rules (online/rules.json in Bryan's project files)
+// The address below is public by nature, not a secret: its rules (online/rules.json in the owner's project files)
 // only open a room to someone who has its 8-character code, never list rooms, and never let anything be rewritten.
 const CCNet = (() => {
   const BASE = window.CC_NET_URL || 'https://board-game-95b33-default-rtdb.asia-southeast1.firebasedatabase.app';
@@ -1042,7 +1190,21 @@ const CCNet = (() => {
   const seated = () => mySeat() >= 0 && !room.seats[mySeat()].left;
   // may this device move for player p?
   const canMove = p => !isAI(p) && (!net || (room.phase === 'play' && mySeat() === p));
-  const seatName = i => cap(room.seats[i].n) || `玩家 ${i + 1}`;
+  const nameIn = (r, i) => cap(r.seats[i] && r.seats[i].n) || `玩家 ${i + 1}`, seatName = i => nameIn(room, i);
+  // Names are tapped, not typed, on a device that has the list (people.js). The room only ever gets the short name that was picked.
+  const hasList = () => GameNames.labels().length > 0;
+  const listed = n => { const f = cap(n) && GameNames.full(cap(n)); return f ? GameNames.labels().find(l => GameNames.full(l) === f) || '' : ''; };
+  const myName = () => hasList() ? listed(prefs.onName) : cap(prefs.onName);
+  let nameAsked = false;
+  // pick a name for a seat in the room: my own, or anyone's when this is the host's device
+  function pickSeat(i) {
+    const x = room.seats[i], mine = mySeat() === i, here = net; if (!x || !x.d) return;
+    GameNames.choose(mine ? '你係邊個？' : `${nameIn(room, i)} 係邊個？`, room.seats.filter((y, k) => k !== i && y.d && cap(y.n)).map(y => y.n), n => {
+      if (net !== here) return; if (mine) { prefs.onName = n; savePrefs(); }
+      const s = net.truth.seats.findIndex(y => y.d === x.d); // seats may have moved up meanwhile
+      if (s >= 0) net.send(mine ? { k: 'join', n } : { k: 'join', n, s }, r => !!r.seats[s] && r.seats[s].d === x.d);
+    });
+  }
   const cap = s => String(s || '').trim();
   const awaySeats = () => room.seats.map((x, i) => i).filter(i => room.seats[i].d && !room.seats[i].sub && net.awayFor(room.seats[i].d) > 0);
 
@@ -1052,7 +1214,7 @@ const CCNet = (() => {
     parked = { st, history, rot };
     joinCode = '';
     clearTimeout(aiTimer); clearTimeout(idleTimer);
-    room = CCRoom.empty(); shown = 0; flight = null; botFor = ''; asked = -1; wantSeat = true; leaving = false; wasOver = false; selected = -1; moves = new Map(); busy = false; history = [];
+    room = CCRoom.empty(); shown = 0; flight = null; botFor = ''; asked = -1; nameAsked = false; wantSeat = true; leaving = false; wasOver = false; selected = -1; moves = new Map(); busy = false; history = [];
     net = CCNet.open(code, deviceId, { events: pump, change: () => { refreshNet(); mySeatCheck(); scheduleBot(); }, gone });
     store(ONLINE, { code, at: Date.now() });
     try { window.history.replaceState(null, '', '#r=' + code); } catch (e) {}
@@ -1113,14 +1275,15 @@ const CCNet = (() => {
       if (e.k === 'start') { resetGuide(); began = true; }
       if (e.k === 'drop' && was.seats[e.s].d === net.me) { wantSeat = false; toast('房主請咗你離開 · The host removed you', 3000); }
       if (e.k === 'join' && e.d === net.me) wantSeat = true;
+      if (e.k === 'join' && e.d === net.me && CCRoom.seatOf(was, e.d) < 0 && cap(e.n) && !cap(next.seats[CCRoom.seatOf(next, e.d)].n)) toast(`${cap(e.n)} 已經有人用緊，請揀過另一個名 · That name is taken`, 3500);
       if (behind > 2) continue; // catching up: no announcements
-      const who = CCRoom.seatOf(was, e.d), nm = who >= 0 ? cap(was.seats[who].n) : cap(e.n);
+      const who = CCRoom.seatOf(was, e.d), nm = who >= 0 ? nameIn(was, who) : nameIn(next, Math.max(0, CCRoom.seatOf(next, e.d)));
       if (e.k === 'start') { if (!behind) startOnline(); }
       else if (e.k === 'undo') { toast(`↶ ${nm} 收回咗一步 · took the move back`); tick(330); say('undo', true); }
       else if (e.k === 'join' && who < 0 && e.d !== net.me) toast(`${nm} 入咗房 · joined`);
       else if (e.k === 'leave' && e.d !== net.me) toast(`${nm} 離開咗 · left`, 2600);
-      else if (e.k === 'sub') toast(`🤖 電腦暫時代 ${cap(was.seats[e.s].n)} 行 · Computer plays for now`, 2600);
-      else if ((e.k === 'back' || e.k === 'claim') && e.d !== net.me) toast(`${cap(was.seats[e.k === 'claim' ? e.s : who].n)} 返咗嚟 · is back`);
+      else if (e.k === 'sub') toast(`🤖 電腦暫時代 ${nameIn(was, e.s)} 行 · Computer plays for now`, 2600);
+      else if ((e.k === 'back' || e.k === 'claim') && e.d !== net.me) toast(`${nameIn(was, e.k === 'claim' ? e.s : who)} 返咗嚟 · is back`);
     }
     if (!net) return;
     if (jumped || sync) {
@@ -1141,7 +1304,9 @@ const CCNet = (() => {
     // my seat was handed to a computer while I was away: take it back now that this screen is in use again
     if (me >= 0 && room.phase !== 'lobby' && room.seats[me].sub) { asked = shown; net.send({ k: 'back' }); }
     // I came in the middle of a game and a new one is being set up: take a seat
-    else if (me < 0 && room.phase === 'lobby' && wantSeat && room.seats.length < CCRoom.MAX) { asked = shown; net.send({ k: 'join', n: CCRoom.cut(prefs.onName) }); }
+    else if (me < 0 && room.phase === 'lobby' && wantSeat && room.seats.length < CCRoom.MAX) { asked = shown; net.send({ k: 'join', n: CCRoom.cut(myName()) }); }
+    // sitting here without a name on a device that has the list: ask once who this is
+    else if (me >= 0 && room.phase === 'lobby' && !nameAsked && !cap(room.seats[me].n) && hasList()) { nameAsked = true; pickSeat(me); }
   }
   function startOnline() {
     resetGuide(); remindedAt = -1; wasOver = false;
@@ -1214,13 +1379,18 @@ const CCNet = (() => {
   const freeSeats = () => room.phase === 'lobby' || mySeat() >= 0 ? [] : room.seats.map((x, i) => i).filter(i => room.seats[i].d && (room.seats[i].sub || net.awayFor(room.seats[i].d) > 0));
   function setMenuBtn() { $('#menuBtn').innerHTML = net ? '🌐 房間<small>Room</small>' : '☰ 新局<small>New game</small>'; }
 
-  function openOnline() { renderOnline(true); if (!$('#online').open) $('#online').showModal(); }
+  function openOnline() { renderOnline(true); if (!$('#online').open) $('#online').showModal(); listWatch(); }
+  // the list can arrive a moment after the window has opened: then the typing box turns into the name button
+  let listTimer = 0, typing = false;
+  function listWatch() { clearInterval(listTimer); typing = false; if (hasList()) return; listTimer = setInterval(() => { if (!$('#online').open) { clearInterval(listTimer); return; } if (hasList() && !(typing && document.activeElement === $('#onName'))) { clearInterval(listTimer); renderOnline(true); mySeatCheck(); } }, 700); }
   let onlineWas = '';
   function renderOnline(force) {
     const box = $('#onlineBody'), inRoom = !!net, me = mySeat();
     let h = '';
     const btns = (...b) => `<div class="row">${b.join('')}</div>`;
-    const nameRow = `<label class="fld">你個名 <span class="en">Your name</span><input id="onName" maxlength="14" autocomplete="off" value="${esc(prefs.onName || '')}" placeholder="例如 Bryan"></label>`;
+    const list = hasList();
+    const nameRow = list ? `<div class="fld">你個名 <span class="en">Your name</span><button data-do="who" class="wide whoBtn">${myName() ? `<b>${esc(myName())}</b><small>撳一下轉人 · Tap to change</small>` : '撳嚟揀名<small>Tap to pick your name</small>'}</button></div>`
+      : `<label class="fld">你個名 <span class="en">Your name</span><input id="onName" maxlength="14" autocomplete="off" value="${esc(prefs.onName || '')}" placeholder="${joinCode ? '可以唔打 · You can skip this' : '打你個名'}"></label>`;
     if (!inRoom && joinCode) h = `<p class="big">入房 <b>${CCNet.showCode(joinCode)}</b></p>${nameRow}${btns('<button data-do="close">唔入喇<small>Cancel</small></button>', '<button data-do="join" class="primary">入房<small>Join</small></button>')}`;
     else if (!inRoom) h = `<p class="hint">各自用自己部電話或者 iPad 玩同一局，2 至 6 個人，唔夠人可以加電腦。 · Everyone plays the same game on their own device.</p>${nameRow}
       <button data-do="create" class="primary wide">開新房<small>Open a room</small></button>
@@ -1232,15 +1402,17 @@ const CCNet = (() => {
       const rows = room.seats.map((x, i) => {
         const c = CC.COLORS[i], bot = !!x.a, away = x.d && !x.sub && net.awayFor(x.d) > 0;
         const tag = bot ? (x.a === 'hard' ? '進階' : '簡單') : x.left ? '離開咗 · 電腦代行' : x.sub ? '電腦代行中' : away ? '💤 暫時離開' : i === me ? '你 You' : '🟢 喺度';
-        return `<li><span class="sw" style="--c:${c.hex}"></span><b>${bot ? '🤖 電腦' : esc(seatName(i))}</b>${i === host ? ' <small>房主</small>' : ''}<span class="tag2">${tag}</span>${lobby && isHost && i !== me ? `<button data-do="drop" data-s="${i}" aria-label="remove">✕</button>` : ''}</li>`;
+        const pick = list && x.d && (lobby || room.phase === 'play') && (isHost || (i === me && lobby)), nm = bot ? '🤖 電腦' : esc(seatName(i));
+        return `<li><span class="sw" style="--c:${c.hex}"></span>${pick ? `<button data-do="name" data-s="${i}" class="seatPick"><b>${nm}</b> ✎</button>` : `<b>${nm}</b>`}${i === host ? ' <small>房主</small>' : ''}<span class="tag2">${tag}</span>${lobby && isHost && i !== me ? `<button data-do="drop" data-s="${i}" aria-label="remove">✕</button>` : ''}</li>`;
       }).join('');
       h = `<p class="big">房號 <b>${CCNet.showCode(net.code)}</b></p><button data-do="share" class="wide">📤 傳條連結俾朋友<small>Send the link</small></button>`;
       if (wait) h += `<p class="hint">${net.live ? '入緊房…' : '📶 連線中…'}</p>`;
       h += `<ul class="people">${rows}</ul>`;
+      if (list && isHost && (lobby || room.phase === 'play') && room.seats.some(x => x.d && !cap(x.n))) h += '<p class="hint" style="margin-bottom:10px">撳一撳個位就揀到名，朋友唔使打字。 · Tap a seat to pick its name.</p>';
       if (lobby && isHost) {
         if (room.seats.length < CCRoom.MAX) h += `<div class="seg"><button data-do="bot" data-a="easy">＋🤖 簡單<small>Easy computer</small></button><button data-do="bot" data-a="hard">＋🤖 進階<small>Harder computer</small></button></div>`;
         h += btns('<button data-do="leave">離開<small>Leave</small></button>', `<button data-do="start" class="primary" ${room.seats.length < 2 ? 'disabled' : ''}>${room.seats.length < 2 ? '等緊朋友入房' : `開始（${room.seats.length} 個玩）`}<small>${room.seats.length < 2 ? 'Waiting for players' : 'Start'}</small></button>`);
-      } else if (lobby) h += `<p class="hint">${me >= 0 ? `等緊房主 ${esc(cap(room.seats[host] && room.seats[host].n))} 撳開始 · Waiting for the host to start` : room.seats.length >= CCRoom.MAX ? '呢間房坐滿咗 6 個，你可以睇住玩 · The room is full, you can watch' : ''}</p>${btns(me < 0 && !wantSeat ? '<button data-do="rejoin" class="primary">入返房<small>Join again</small></button>' : '', '<button data-do="leave">離開<small>Leave</small></button>')}`;
+      } else if (lobby) h += `<p class="hint">${me >= 0 ? `等緊房主 ${esc(nameIn(room, Math.max(0, host)))} 撳開始 · Waiting for the host to start` : room.seats.length >= CCRoom.MAX ? '呢間房坐滿咗 6 個，你可以睇住玩 · The room is full, you can watch' : ''}</p>${btns(me < 0 && !wantSeat ? '<button data-do="rejoin" class="primary">入返房<small>Join again</small></button>' : '', '<button data-do="leave">離開<small>Leave</small></button>')}`;
       else if (room.phase === 'none') h += btns('<button data-do="leave">離開<small>Leave</small></button>'); // still connecting: nothing known about the room yet
       else {
         const free = freeSeats();
@@ -1251,22 +1423,23 @@ const CCNet = (() => {
     }
     if (!force && h === onlineWas) return;
     onlineWas = h; box.innerHTML = h;
-    const nm = $('#onName'); if (nm) nm.oninput = () => { prefs.onName = nm.value.trim(); savePrefs(); };
+    const nm = $('#onName'); if (nm) nm.oninput = () => { typing = true; prefs.onName = nm.value.trim(); savePrefs(); };
     box.querySelectorAll('[data-do]').forEach(b => b.onclick = ev => { ev.preventDefault(); unlockAudio(); onlineDo(b.dataset.do, b); });
   }
-  const needName = () => { if (cap(prefs.onName)) return false; toast('請先入你個名 · Please type your name first'); $('#onName').focus(); return true; };
+  const needName = () => { if (hasList() || cap(prefs.onName)) return false; // with the list, the name is asked once inside the room
+    toast('請先入你個名 · Please type your name first'); $('#onName').focus(); return true; };
   async function onlineDo(what, b) {
     if (what === 'close') { $('#online').close(); if (!net) { joinCode = ''; clearHash(); if (st.over || !st.moveNo) openSetup(st.moveNo > 0); } return; }
     if (what === 'create') {
       if (needName()) return;
       b.disabled = true;
-      const r = await CCNet.create(deviceId, prefs.onName);
+      const r = await CCNet.create(deviceId, myName());
       if (!r.ok) { b.disabled = false; toast('開唔到房，睇下有冇上網 · Could not open a room. Check the internet.', 3500); return; }
       const old = stored(MYROOMS, []); store(MYROOMS, [...old, { code: r.code, t: Date.now() }].slice(-40));
       enterRoom(r.code); return;
     }
-    if (what === 'join' || what === 'joinCode') {
-      if (needName()) return;
+    if (what === 'who') { GameNames.choose('你係邊個？', [], n => { prefs.onName = n; savePrefs(); renderOnline(true); }); return; }
+    if (what === 'join' || what === 'joinCode') { // no name needed: the host can give one
       const code = what === 'join' ? joinCode : CCNet.cleanCode($('#onCode').value);
       if (!CCNet.validCode(code)) { toast('房號係 8 個英文字母或數字 · The code has 8 letters or numbers', 2600); return; }
       b.disabled = true;
@@ -1278,6 +1451,7 @@ const CCNet = (() => {
     }
     if (!net) return;
     if (what === 'share') return share();
+    if (what === 'name') return pickSeat(+b.dataset.s);
     if (what === 'rejoin') { wantSeat = true; asked = -1; mySeatCheck(); return; }
     if (what === 'bot') return void net.send({ k: 'bot', a: b.dataset.a });
     if (what === 'drop') return void net.send({ k: 'drop', s: +b.dataset.s });
@@ -1346,7 +1520,7 @@ const CCNet = (() => {
     const top = hop ? .7 : .95; for (let i = 0; i < len; i++) d[i] = d[i] / (pk || 1) * top;
     return d;
   }
-  const SFX_PRESET = 'C'; // the knock Bryan picked on the sound test page
+  const SFX_PRESET = 'C'; // the knock the owner picked on the sound test page
   let actx = null, master = null, webBufs = null, sfxSeed = 1;
   const sfxOn = () => prefs.sfx !== false;
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
@@ -1972,6 +2146,7 @@ const CCNet = (() => {
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
   // ---------- setup ----------
+  GameNames.wire('#names input.nmBox', box => (prefs.kinds[box.dataset.p] || 'human') === 'human');
   function openSetup(canResume) {
     const d = $('#setup');
     $('#resume').hidden = !(canResume && st && !st.over);
@@ -1986,7 +2161,7 @@ const CCNet = (() => {
       const c = CC.COLORS[p];
       const row = document.createElement('label'); row.className = 'nm';
       const kind = prefs.kinds[p] || 'human';
-      row.innerHTML = `<span class="sw" style="--c:${c.hex}"></span><span class="cz">${c.zh}<small>${c.en}</small></span><input maxlength="14" placeholder="${kind === 'human' ? `玩家 ${p + 1} Player ${p + 1}` : `電腦 Computer`}" value="${esc(prefs.names[p] || '')}"><span class="who">${
+      row.innerHTML = `<span class="sw" style="--c:${c.hex}"></span><span class="cz">${c.zh}<small>${c.en}</small></span><input class="nmBox" data-p="${p}" maxlength="14" placeholder="${kind === 'human' ? `玩家 ${p + 1} Player ${p + 1}` : `電腦 Computer`}" value="${esc(prefs.names[p] || '')}"><span class="who">${
         [['human', '👤', '人'], ['easy', '🤖', '簡單'], ['hard', '🤖', '進階']].map(([k, ic, zh]) => `<button type="button" data-k="${k}" class="${k === kind ? 'on' : ''}">${ic}<small>${zh}</small></button>`).join('')}</span><span class="seat">${seatsZh[corner]}</span>`;
       row.querySelector('input').oninput = e => { prefs.names[p] = e.target.value.trim(); savePrefs(); };
       row.querySelectorAll('.who button').forEach(b => b.onclick = e => { e.preventDefault(); prefs.kinds[p] = b.dataset.k; savePrefs(); renderSetup(); });
