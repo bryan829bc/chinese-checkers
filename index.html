@@ -70,6 +70,7 @@ dialog button small { color: #7a6a58; } dialog button.primary small { color: #ff
 .nm .who button.on { background: #2b2118; color: #fff; border-color: #2b2118; } .nm .who button.on small { color: #d8c8b0; }
 .nm .who button small { font-size: 10px; }
 @media (max-width: 640px) { .nm .seat { display: none; } }
+@media (max-width: 480px) { .nm { gap: 8px; } .nm .cz { width: 38px; } }
 #moreOpts { margin: 14px 0 8px; } #moreOpts summary { font-size: 17px; font-weight: 600; padding: 10px 0; cursor: pointer; min-height: 44px; }
 .sndrow { display: flex; align-items: center; gap: 10px; margin: -2px 0 6px 36px; font-size: 13px; opacity: .85; }
 .sndrow button { padding: 6px 12px; font-size: 15px; }
@@ -534,20 +535,19 @@ if (typeof module !== 'undefined') module.exports = CC;
 
 </script>
 <script>
-// Player picker, shared by the six iPad games (same file in every game; do not edit per game). Not for 巢中手記.
-// Players tap their name instead of typing it. NO NAMES ARE IN THIS FILE: the list lives in the owner's private Sheet
-// (玩家名單). The Sheet hands it only to a device its owner has accepted, and the device keeps a copy for playing offline.
-// A device without the list (not accepted yet, or offline the first time) simply lets people type, as before.
-// Only while the owner has opened the door for an hour in the Sheet, such a device asks once for the six-digit number shown there.
+// Player picker, shared by all ten games (same file in every game; do not edit per game). Not for 巢中手記. Version 2, 2/1/2027.
+// Players tick their name in one scrolling list; a person's seat never takes typing. NO NAMES ARE IN THIS FILE: the list lives in the
+// owner's private Sheet (玩家名單). The Sheet hands it only to a device its owner has accepted, and the device keeps a copy for playing offline.
+// A device without the list shows the same sheet with the five guests, and a button for the owner's own code (6 to 12 digits, typed once per device), which brings the names.
 //   GameNames.wire(selector, isPerson)  the seats' name boxes; isPerson(box) false = a computer seat (optional)
 //   GameNames.full(name)                the whole name behind the short one on screen (the recorder uses it)
-//   GameNames.labels()                  the short names and guests, or [] when this device has no list
+//   GameNames.labels()                  the short names and the guests; only the guests when this device has no list
 //   GameNames.choose(title, taken, cb)  pick one name, e.g. for a seat in an online room
 (function (root) {
   'use strict';
   var URL_ = 'https://script.google.com/macros/s/AKfycbwB7atkeyUkrARbJBoNfRWgNO1QpB0NgLHnZbNuP7ItOFoa4LoygxkRvmRXvjwOzXYc/exec';
   var LIVE = !!root.location && /(^|\.)github\.io$/.test(root.location.hostname || ''), cfg = { url: LIVE ? URL_ : '' };
-  var DEV = 'gamelog-device-v1', KEEP = 'gamenames-v1', LATER = 'gamenames-later-v1', GUESTS = 5, doc = root.document, busy = false, last = 0;
+  var DEV = 'gamelog-device-v1', KEEP = 'gamenames-v1', GUESTS = 5, doc = root.document, busy = false, last = 0, fresh = null;
   function safe(f) { return function () { try { return f.apply(null, arguments); } catch (e) { try { console.warn('people', e); } catch (x) {} } }; }
   function get(k, d) { try { var v = JSON.parse(root.localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
   function put(k, v) { try { if (v === null) root.localStorage.removeItem(k); else root.localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -575,7 +575,7 @@ if (typeof module !== 'undefined') module.exports = CC;
     return L;
   }
   function guests() { for (var a = [], i = 1; i <= GUESTS; i++) a.push('訪客' + i); return a; }
-  function labels() { var L = people(); return L.length ? L.map(function (p) { return p.label; }).concat(guests()) : []; }
+  function labels() { return people().map(function (p) { return p.label; }).concat(guests()); }
   function find(v) { var k = key(v); if (!k) return null; var L = people(), a = L.filter(function (p) { return key(p.label) === k || key(p.full) === k; }); if (!a.length) a = L.filter(function (p) { return p.other.indexOf(k) >= 0; }); return a.length === 1 ? a[0] : null; }
   function full(v) { var p = find(v); return p ? p.full : v; }
   function label(v) { var p = find(v); return p ? p.label : String(v || '').trim(); }
@@ -584,75 +584,154 @@ if (typeof module !== 'undefined') module.exports = CC;
     var app = cfg.app || ((root.location && root.location.pathname || '').split('/').filter(String)[0] || ''), b = { v: 1, act: 'names', dev: device(), kind: kind(), game: app }; if (code) b.code = code;
     return root.fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow', credentials: 'omit', body: JSON.stringify(b) }).then(function (r) { return r.json(); });
   }
-  function take(a) { if (a && a.ok && a.st === 'names' && Array.isArray(a.list)) { put(KEEP, { list: a.list.slice(0, 80) }); return true; } if (a && a.ok && a.st) put(KEEP, null); return false; } // no longer accepted: the copy goes too
+  function take(a) { if (a && a.ok && a.st === 'names' && Array.isArray(a.list)) { var had = JSON.stringify(get(KEEP, {}).list || 0); put(KEEP, { list: a.list.slice(0, 80) }); if (fresh && had !== JSON.stringify(a.list)) fresh(); return true; } if (a && a.ok && a.st) put(KEEP, null); return false; } // no longer accepted: the copy goes too
   function refresh() {
     if (busy || !cfg.url || !root.fetch || (root.navigator && root.navigator.onLine === false)) return;
     var has = !!get(KEEP, {}).list, now = Date.now(); if (last && now - last < (has ? 600000 : 15000)) return; last = now; busy = true;
-    send().then(safe(function (a) { take(a); if (a && a.ok && a.st === 'code' && get(LATER, 0) !== a.door) ask(a.door); })).catch(function () {}).then(function () { busy = false; });
+    send().then(safe(function (a) { take(a); })).catch(function () {}).then(function () { busy = false; });
   }
-  // asked once: closing it, or too many wrong tries, leaves it alone until the owner opens the door again
-  function ask(door) {
-    if (doc.querySelector('.gnD')) return; css();
+  // The code box, from the button in the list
+  function ask() {
+    if (doc.querySelector('.gnC')) return; css();
     var d = doc.createElement('dialog'), wait = false, close = function () { if (d.open) d.close(); d.remove(); }; d.className = 'gnD gnC';
-    d.innerHTML = '<form class="ask"><h3>入密碼，攞玩家名單 <small>Enter the code</small></h3><p>喺 Sheet「裝置」頁最頂嗰 6 個數字。</p><input inputmode="numeric" autocomplete="off" maxlength="7" aria-label="Code"><p class="msg" role="status"></p><div class="end"><button type="button">今次唔使 Skip</button><button type="submit" class="ok">確定 OK</button></div></form>';
-    var box = d.querySelector('input'), msg = d.querySelector('.msg'), ok = d.querySelector('.ok'), skip = d.querySelector('[type=button]');
-    var end = function (t) { put(LATER, door); msg.textContent = t; ok.hidden = true; box.hidden = true; skip.textContent = '閂 Close'; };
-    skip.onclick = function () { put(LATER, door); close(); }; d.addEventListener('cancel', function () { put(LATER, door); d.remove(); });
-    ['click', 'keydown', 'keyup', 'keypress', 'input', 'change', 'pointerdown'].forEach(function (t) { d.addEventListener(t, function (e) { e.stopPropagation(); }); });
+    d.innerHTML = '<form class="ask"><h3>入密碼，攞返個名單 <small>Enter the code</small></h3><p>打「遊戲紀錄」張 Sheet「裝置」頁最頂嗰個名單密碼，6 至 12 個數字。入啱一次，以後唔使再入。</p><input inputmode="numeric" autocomplete="off" maxlength="16" placeholder="••••••" aria-label="Code 密碼"><p class="msg" role="status"></p><div class="end"><button type="button">返去 Back</button><button type="submit" class="ok">確定 OK</button></div></form>';
+    var box = d.querySelector('input'), msg = d.querySelector('.msg'), ok = d.querySelector('.ok'), back = d.querySelector('[type=button]');
+    var end = function (t) { msg.textContent = t; ok.hidden = true; box.hidden = true; };
+    back.onclick = close; d.addEventListener('cancel', function () { d.remove(); }); quiet(d);
     d.querySelector('form').onsubmit = safe(function (e) {
-      e.preventDefault(); e.stopPropagation(); var c = box.value.normalize('NFKC').replace(/\D/g, ''); if (wait) return; if (c.length !== 6) { msg.textContent = '要 6 個數字'; return; }
+      e.preventDefault(); e.stopPropagation(); var c = box.value.normalize('NFKC').replace(/\D/g, ''); if (wait) return; if (c.length < 6 || c.length > 12) { msg.textContent = '要 6 至 12 個數字'; return; }
+      if (!cfg.url) { msg.textContent = '未連到網，等陣再試'; return; }
       wait = true; msg.textContent = '對緊…'; send(c).then(safe(function (a) {
-        wait = false; if (take(a)) { close(); return; }
-        if (a && a.st === 'wrong') { msg.textContent = '唔啱，仲可以試 ' + a.left + ' 次'; box.value = ''; box.focus(); } else if (a && a.st === 'locked') end('試錯太多次，要等下次開放'); else if (a && a.ok) end('開放時間已經完咗'); else msg.textContent = '未連到，等陣再試';
+        wait = false; if (take(a)) return close();
+        if (a && a.st === 'wrong') { msg.textContent = '唔啱，仲可以試 ' + a.left + ' 次'; box.value = ''; box.focus(); }
+        else if (a && a.st === 'locked') end('試錯太多次，聽日再試');
+        else if (a && a.ok) msg.textContent = '張 Sheet 未有密碼。喺「裝置」頁最頂「名單密碼」隔籬嗰格打一個先'; // no code set: say where, and stay
+        else msg.textContent = '未連到，等陣再試';
       })).catch(function () { wait = false; msg.textContent = '未連到網，等陣再試'; });
     });
     doc.body.appendChild(d); if (d.showModal) d.showModal(); else d.setAttribute('open', ''); box.focus();
   }
+  // what is tapped in our windows is nobody else's business
+  function quiet(d) { ['click', 'keydown', 'keyup', 'keypress', 'input', 'change', 'pointerdown', 'mousedown', 'touchstart'].forEach(function (t) { d.addEventListener(t, function (e) { e.stopPropagation(); }); }); }
 
   // ---------- the picker ----------
-  var CSS = '.gnD{border:0;padding:0;border-radius:18px;width:min(760px,94vw);max-height:92vh;background:#fffdf8;color:#222;box-shadow:0 12px 50px #0008;font-family:inherit;text-align:left}.gnD::backdrop{background:#0008}.gnD *{box-sizing:border-box}' +
-    '.gnD .top{position:sticky;top:0;background:#fffdf8;padding:14px 16px 10px;border-bottom:1px solid #e6dfd0;z-index:1}.gnD h3{margin:0 0 8px;font-size:20px;color:#222}.gnD h3 small{font-size:13px;color:#666;font-weight:400}' +
-    '.gnD .seats{display:flex;flex-wrap:wrap;gap:6px}.gnD button{font:inherit;color:#222;border:2px solid #d9d0bd;background:#fff;border-radius:12px;min-height:48px;padding:6px 12px;cursor:pointer;touch-action:manipulation;margin:0;box-shadow:none;width:auto}' +
-    '.gnD .seats button{min-width:78px;font-size:15px;line-height:1.25}.gnD .seats small{display:block;font-size:12px;color:#777}.gnD .seats .on{border-color:#1a73e8;background:#e8f0fe;box-shadow:0 0 0 2px #1a73e855}' +
-    '.gnD .names{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;padding:12px 16px}.gnD .names button{font-size:18px;min-height:54px;padding:4px 6px;position:relative}.gnD .names .used{background:#e7f4e8;border-color:#8fc79a}.gnD .names .used small{display:block;font-size:12px;color:#2e7d32}.gnD .names .g{background:#f6f2ea;font-size:16px}' +
-    '.gnD .gs{padding-top:0;grid-template-columns:repeat(5,1fr)}.gnD .end{display:flex;gap:10px;justify-content:flex-end;padding:4px 16px 16px;position:sticky;bottom:0;background:#fffdf8}.gnD .end .ok{background:#1a73e8;border-color:#1a73e8;color:#fff;min-width:120px}.gnC{width:min(420px,92vw)}.gnD .ask{padding:16px 0 0;margin:0}.gnD .ask h3,.gnD .ask p{margin:0 16px 8px;font-size:16px;color:#222}.gnD .ask h3{font-size:20px}.gnD .ask .msg{color:#b31412;min-height:24px}.gnD .ask input{display:block;margin:6px 16px;width:calc(100% - 32px);font:inherit;font-size:28px;letter-spacing:6px;text-align:center;padding:8px;border:2px solid #d9d0bd;border-radius:12px;background:#fff;color:#222}.gnD [hidden]{display:none!important}';
+  var CSS = [
+    '.gnD{border:0;padding:0;margin:auto;border-radius:20px;width:min(520px,94vw);max-width:none;max-height:none;background:#fffdf8;color:#222;box-shadow:0 12px 50px #0008;font-family:-apple-system,BlinkMacSystemFont,"PingFang HK","Noto Sans HK","Helvetica Neue",sans-serif;text-align:left;overflow:hidden;font-size:16px;line-height:1.3;letter-spacing:normal}',
+    '.gnD::backdrop{background:#000a}',
+    '.gnD *{box-sizing:border-box}',
+    '.gnD[open].gnL{display:flex;flex-direction:column;height:min(88vh,860px);height:min(88dvh,860px)}',
+    '.gnD .top{padding:16px 16px 12px;border-bottom:1px solid #e6dfd0;flex:none}',
+    '.gnD h3{margin:0;font-size:21px;font-weight:700;color:#222;line-height:1.3}',
+    '.gnD small{font-size:13px;color:#6b6458;font-weight:400}',
+    '.gnD button{font:inherit;color:#222;border:1.5px solid #d9d0bd;background:#fff;border-radius:12px;min-height:48px;padding:6px 14px;cursor:pointer;touch-action:manipulation;margin:0;box-shadow:none;width:auto;text-shadow:none;transform:none}',
+    '.gnD button:focus-visible{outline:3px solid #1a73e8;outline-offset:-3px}',
+    '.gnD .seats{display:flex;gap:8px;overflow-x:auto;margin:12px -16px 0;padding:2px 16px 4px;scrollbar-width:none}',
+    '.gnD .seats::-webkit-scrollbar{display:none}',
+    '.gnD .seats,.gnD .list{outline:none}',
+    '.gnD .seats button{flex:none;min-width:76px;max-width:130px;min-height:52px;padding:4px 12px;font-size:16px;font-weight:600;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.gnD .seats small{display:block;font-size:12px}',
+    '.gnD .seats .none{color:#8a8272;border-style:dashed}',
+    '.gnD .seats .on{border:2px solid #1a73e8;background:#e8f0fe;color:#174ea6}',
+    '.gnD .key{display:flex;align-items:center;gap:12px;width:100%;margin:12px 0 0;text-align:left;background:#1a73e8;border-color:#1a73e8;color:#fff;min-height:60px;font-size:17px;font-weight:600}',
+    '.gnD .key small{display:block;color:#e3edfd}',
+    '.gnD .key i{font-style:normal;font-size:24px}',
+    '.gnD .list{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:4px 0 8px}',
+    '.gnD .row{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:0 18px 0 12px;border:0;border-radius:0;background:none;font-size:19px;text-align:left;position:relative}',
+    '.gnD .row::after{content:"";position:absolute;left:78px;right:0;bottom:0;border-bottom:1px solid #efe9dc}',
+    '.gnD .row .al{width:20px;flex:none;text-align:center;font-size:14px;font-weight:700;color:#a0967f}',
+    '.gnD .row .bx{width:28px;height:28px;flex:none;border:2px solid #b9ae97;border-radius:50%;background:#fff;display:grid;place-items:center}',
+    '.gnD .row .bx svg{width:17px;height:17px;display:block;visibility:hidden}',
+    '.gnD .row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.gnD .row .st{flex:none;font-size:14px;font-weight:600;color:#1e6b34;background:#dcf1e0;border-radius:99px;padding:3px 10px}',
+    '.gnD .row .st:empty{display:none}',
+    '.gnD .row.used .bx{background:#2e7d32;border-color:#2e7d32}',
+    '.gnD .row.used .bx svg{visibility:visible}',
+    '.gnD .row.used .nm{font-weight:600}',
+    '.gnD .row.me{background:#e8f0fe}',
+    '.gnD .row.me .bx{background:#1a73e8;border-color:#1a73e8}',
+    '.gnD .row.me .st{color:#174ea6;background:#cfe0fc}',
+    '.gnD .row.off{opacity:.55;cursor:default}',
+    '.gnD .sep{padding:16px 18px 6px;font-size:14px;font-weight:700;color:#6b6458}',
+    '.gnD .end{display:flex;gap:10px;justify-content:flex-end;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid #e6dfd0;flex:none}',
+    '.gnD .end .ok{background:#1a73e8;border-color:#1a73e8;color:#fff;min-width:128px;font-weight:600}',
+    '.gnC{width:min(420px,92vw)}',
+    '.gnD .ask{padding:18px 0 0;margin:0}',
+    '.gnD .ask h3,.gnD .ask p{margin:0 18px 10px}',
+    '.gnD .ask p{font-size:16px;color:#444;line-height:1.45}',
+    '.gnD .ask .msg{color:#b31412;min-height:24px;margin-bottom:6px}',
+    '.gnD .ask input{display:block;margin:6px 18px 10px;width:calc(100% - 36px);height:60px;font:inherit;font-size:26px;letter-spacing:3px;text-align:center;padding:8px;border:2px solid #b9ae97;border-radius:12px;background:#fff;color:#222}',
+    '.gnD [hidden]{display:none!important}',
+    'input.gnB{cursor:pointer!important;caret-color:transparent!important;-webkit-user-select:none!important;user-select:none!important;text-overflow:ellipsis!important;padding-left:10px!important;padding-right:23px!important;background-repeat:no-repeat!important;background-position:right 8px center!important;background-size:11px 7px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 12 8\'%3E%3Cpath d=\'M1.5 1.5 6 6l4.5-4.5\' fill=\'none\' stroke=\'%23776f60\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'/%3E%3C/svg%3E")!important}',
+    'input.gnB.gnW{background-image:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 12 8\'%3E%3Cpath d=\'M1.5 1.5 6 6l4.5-4.5\' fill=\'none\' stroke=\'%23f0e8d8\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'/%3E%3C/svg%3E")!important}',
+    'input.gnB::placeholder{color:currentColor!important;opacity:.78!important;font-weight:600!important;font-style:normal!important}'
+  ].join('\n');
   function css() { if (doc.getElementById('gnCss')) return; var st = doc.createElement('style'); st.id = 'gnCss'; st.textContent = CSS; doc.head.appendChild(st); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function sheet(title, seats, at, done, one) { // seats: [{v: name, tag: '1'}]
-    var d = doc.createElement('dialog'); d.className = 'gnD'; css();
-    var L = labels(), np = L.length - GUESTS, close = function () { if (d.open) d.close(); d.remove(); };
-    var draw = function () {
-      var who = {}; seats.forEach(function (s, i) { if (s.v) who[key(label(s.v))] = i; });
-      d.innerHTML = '<div class="top"><h3>' + title + '</h3>' + (one ? '' : '<div class="seats">' + seats.map(function (s, i) { return '<button type="button" data-s="' + i + '"' + (i === at ? ' class="on"' : '') + '><small>' + esc(s.tag) + '</small>' + (s.v ? esc(label(s.v)) : '？') + '</button>'; }).join('') + '</div>') + '</div>' +
-        '<div class="names">' + L.map(function (n, i) { var u = who[key(n)]; return (i === np ? '</div><div class="names gs">' : '') + '<button type="button" data-n="' + i + '" class="' + (u != null ? 'used' : '') + (i >= np ? ' g' : '') + '">' + esc(n) + (u != null ? '<small>' + (one ? '有人揀咗' : '✓ ' + esc(seats[u].tag)) + '</small>' : '') + '</button>'; }).join('') + '</div>' +
-        '<div class="end">' + (!one && seats[at] && seats[at].v ? '<button type="button" data-x="1">清除呢個位<small> Clear</small></button>' : '') + '<button type="button" class="ok" data-ok="1">' + (one ? '取消 Cancel' : '完成 Done') + '</button></div>';
+  var TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  // One scrolling list, A to Z, the guests last. seats: [{v: name, tag: '1 號位'}]. one = pick a single name (an online room)
+  function sheet(title, seats, at, done, one) {
+    var d = doc.createElement('dialog'), L, over = false; d.className = 'gnD gnL'; css();
+    var close = function () { if (fresh === build) fresh = null; if (d.open) d.close(); d.remove(); }, $ = function (q) { return d.querySelector(q); };
+    var build = function () { // again when the names arrive; the ticks alone change in paint()
+      var P = people(), at1 = ''; L = labels();
+      d.innerHTML = '<div class="top"><h3></h3>' + (one ? '' : '<div class="seats"></div>') + (P.length ? '' : '<button type="button" class="key" data-key="1"><i>🔑</i><span>入密碼，攞返你哋個名單<small>Enter the code to get your names</small></span></button>') + '</div><div class="list">' +
+        L.map(function (n, i) { var g = i >= P.length, a = g ? '' : n.charAt(0).toUpperCase(), h = a && a !== at1 ? a : ''; if (a) at1 = a;
+          return (i === P.length ? '<div class="sep">訪客 Guests</div>' : '') + '<button type="button" class="row" role="checkbox" data-n="' + i + '"><span class="al">' + esc(h) + '</span><span class="bx">' + TICK + '</span><span class="nm">' + esc(g ? n : P[i].full) + '</span><span class="st"></span></button>'; }).join('') +
+        '</div><div class="end"><button type="button" data-x="1">清除 Clear</button><button type="button" class="ok" data-ok="1">' + (one ? '取消 Cancel' : '完成 Done') + '</button></div>';
+      paint();
     };
+    var paint = function () {
+      var who = {}; seats.forEach(function (s, i) { if (s.v) who[key(label(s.v))] = i; });
+      $('h3').innerHTML = one ? title : esc(seats[at].tag) + '係邊個？ <small>Tick a name</small>';
+      if (!one) { $('.seats').innerHTML = seats.map(function (s, i) { return '<button type="button" data-s="' + i + '" class="' + (i === at ? 'on' : '') + (s.v ? '' : ' none') + '"><small>' + esc(s.tag) + '</small>' + (s.v ? esc(label(s.v)) : '揀名') + '</button>'; }).join('');
+        var c = $('.seats .on'), b = $('.seats'); if (c) b.scrollLeft = c.offsetLeft - (b.clientWidth - c.offsetWidth) / 2; }
+      Array.prototype.forEach.call(d.querySelectorAll('.row'), function (r) { var u = who[key(L[+r.dataset.n])], on = u != null; r.className = 'row' + (on ? ' used' : '') + (on && !one && u === at ? ' me' : '') + (on && one ? ' off' : ''); r.setAttribute('aria-checked', on ? 'true' : 'false'); r.querySelector('.st').textContent = on ? (one ? '有人揀咗' : seats[u].tag) : ''; });
+      $('[data-x]').hidden = one || !seats[at].v;
+    };
+    quiet(d); d.addEventListener('cancel', function () { if (fresh === build) fresh = null; d.remove(); });
     d.addEventListener('click', safe(function (e) {
-      var b = e.target.closest ? e.target.closest('button') : null; e.stopPropagation(); if (!b) { if (e.target === d) close(); return; }
-      if (b.dataset.ok) return close();
-      if (b.dataset.s != null) { at = +b.dataset.s; return draw(); }
-      if (b.dataset.x) { seats[at].v = ''; done(at, ''); return draw(); }
+      var b = e.target.closest ? e.target.closest('button') : null; if (over) return; if (!b) { if (e.target === d) close(); return; }
+      if (b.dataset.ok) return close(); if (b.dataset.key) return ask();
+      if (b.dataset.s != null) { at = +b.dataset.s; return paint(); }
+      if (b.dataset.x) { seats[at].v = ''; done(at, ''); return paint(); }
       var n = L[+b.dataset.n], u = -1; seats.forEach(function (s, i) { if (s.v && key(label(s.v)) === key(n)) u = i; });
       if (one) { if (u >= 0) return; close(); return done(n); }
-      if (u === at) return draw();
-      if (u >= 0) { var mine = seats[at].v || ''; seats[u].v = mine; done(u, mine); } // already sitting somewhere: the two seats change places, so nobody is ever in twice
-      seats[at].v = n; done(at, n);
+      if (u >= 0) { seats[u].v = ''; done(u, ''); at = u; return paint(); } // tapping a tick takes it off, and that seat is the one to fill
+      seats[at].v = n; done(at, n); paint();
       for (var k = 1, nx = -1; k <= seats.length; k++) { var q = (at + k) % seats.length; if (!seats[q].v) { nx = q; break; } }
-      if (nx < 0) return close(); at = nx; draw();
+      if (nx >= 0) { at = nx; return paint(); }
+      over = true; root.setTimeout(close, 380); // everyone is in: show the last tick, then go
     }));
-    draw(); doc.body.appendChild(d); if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+    build(); fresh = build; doc.body.appendChild(d); if (d.showModal) d.showModal(); else d.setAttribute('open', ''); paint(); refresh();
   }
+
+  // ---------- the seats in the game's own page ----------
+  var SEATS = [];
+  function dress() { // a person's seat looks like a button, never like a typing box; a computer's seat is left as the game made it
+    SEATS.forEach(function (w) { Array.prototype.forEach.call(doc.querySelectorAll(w.sel), function (x) {
+      var p = !w.person || w.person(x), on = x.classList.contains('gnB'); if (!x.readOnly) { x.readOnly = true; x.setAttribute('inputmode', 'none'); } // no seat ever opens the keyboard, a computer's included
+      if (p) { if (!on) { css(); x.classList.add('gnB'); x.setAttribute('aria-haspopup', 'dialog'); var c = (root.getComputedStyle(x).color.match(/[\d.]+/g) || [0, 0, 0]); if (+c[0] + +c[1] + +c[2] > 390) x.classList.add('gnW'); }
+        if (x.placeholder !== '揀名') { x.setAttribute('data-gnp', x.placeholder); x.placeholder = '揀名'; } }
+      else if (on) { x.classList.remove('gnB', 'gnW'); x.removeAttribute('aria-haspopup'); if (x.placeholder === '揀名') x.placeholder = x.getAttribute('data-gnp') || ''; }
+    }); });
+  }
+  var due = false; function soon() { if (due) return; due = true; (root.requestAnimationFrame || root.setTimeout)(safe(function () { due = false; dress(); })); }
+  function num(x, i) { var h = x.closest('[data-i]'), v = x.dataset.name || x.dataset.p || (h && h.dataset.i) || (/^[a-z]+(\d)$/i.exec(x.id) || [])[1]; return /^\d+$/.test(v || '') ? +v + 1 : i + 1; } // the seat's own number, computers counted
   function wire(sel, isPerson) {
-    var boxes = function () { return Array.prototype.filter.call(doc.querySelectorAll(sel), function (x) { return (!isPerson || isPerson(x)) && x.offsetParent !== null; }); };
+    var boxes = function () { return Array.prototype.filter.call(doc.querySelectorAll(sel), function (x) { return x.offsetParent !== null; }); };
+    SEATS.push({ sel: sel, person: isPerson });
     var open = function (e) {
-      var x = e.target.closest ? e.target.closest(sel) : null; if (!x || (isPerson && !isPerson(x)) || !labels().length) return; // no list on this device: type as before
-      e.preventDefault(); e.stopPropagation(); x.blur(); if (e.type !== 'click' || doc.querySelector('.gnD')) return;
-      var B = boxes(), set = function (i, v) { B[i].value = v; ['input', 'change'].forEach(function (t) { B[i].dispatchEvent(new root.Event(t, { bubbles: true })); }); };
-      sheet('撳名入座 <small>Tap a name · 跟座位次序撳就得</small>', B.map(function (b, i) { return { v: b.value.trim(), tag: (i + 1) + ' 號位' }; }), Math.max(0, B.indexOf(x)), safe(set));
+      var x = e.target.closest ? e.target.closest(sel) : null; if (!x || (isPerson && !isPerson(x))) return;
+      if (e.type === 'keydown' && ['Enter', ' ', 'ArrowDown'].indexOf(e.key) < 0) return;
+      e.preventDefault(); e.stopPropagation(); if ((e.type !== 'click' && e.type !== 'keydown') || doc.querySelector('.gnD')) return; x.blur();
+      var A = boxes(), B = A.filter(function (b) { return !isPerson || isPerson(b); });
+      var set = function (i, v) { var b = B[i]; if (!b.isConnected) b = boxes()[A.indexOf(B[i])] || b; b.value = v; ['input', 'change'].forEach(function (t) { b.dispatchEvent(new root.Event(t, { bubbles: true })); }); };
+      sheet('', B.map(function (b) { return { v: b.value.trim(), tag: num(b, A.indexOf(b)) + ' 號位' }; }), Math.max(0, B.indexOf(x)), safe(set));
     };
-    ['pointerdown', 'mousedown', 'focusin', 'click'].forEach(function (t) { doc.addEventListener(t, safe(function (e) { if (t === 'focusin') { var x = e.target.closest && e.target.closest(sel); if (x && labels().length && (!isPerson || isPerson(x))) x.blur(); return; } open(e); }), true); }); // the keyboard never opens
+    ['pointerdown', 'mousedown', 'click', 'keydown'].forEach(function (t) { doc.addEventListener(t, safe(open), true); }); // the keyboard never opens
+    dress(); if (root.MutationObserver) new root.MutationObserver(soon).observe(doc.body, { childList: true, subtree: true }); ['click', 'change', 'input'].forEach(function (t) { doc.addEventListener(t, soon, true); });
   }
-  function choose(title, taken, cb) { if (!labels().length) return false; sheet(esc(title), (taken || []).map(function (v) { return { v: v, tag: '' }; }), 0, safe(cb), true); return true; }
+  function choose(title, taken, cb) { sheet(esc(title), (taken || []).map(function (v) { return { v: v, tag: '' }; }), 0, safe(cb), true); return true; }
 
   root.GameNames = { wire: safe(wire), full: function (v) { try { return full(v); } catch (e) { return v; } }, labels: function () { try { return labels(); } catch (e) { return []; } }, choose: safe(choose), refresh: safe(refresh), _test: function (url, app) { cfg.url = url; cfg.app = app; last = 0; } };
   if (root.addEventListener && doc) { root.addEventListener('online', safe(refresh)); doc.addEventListener('visibilitychange', safe(function () { if (!doc.hidden) refresh(); })); root.setTimeout(safe(refresh), 800); }
@@ -1191,14 +1270,14 @@ const CCNet = (() => {
   // may this device move for player p?
   const canMove = p => !isAI(p) && (!net || (room.phase === 'play' && mySeat() === p));
   const nameIn = (r, i) => cap(r.seats[i] && r.seats[i].n) || `玩家 ${i + 1}`, seatName = i => nameIn(room, i);
-  // Names are tapped, not typed, on a device that has the list (people.js). The room only ever gets the short name that was picked.
-  const hasList = () => GameNames.labels().length > 0;
+  // Names are ticked, never typed (people.js). The room only ever gets the short name that was picked. A device without the owner's list still has the guests.
+  const hasNames = () => GameNames.labels().some(l => !/^訪客\d$/.test(l));
   const listed = n => { const f = cap(n) && GameNames.full(cap(n)); return f ? GameNames.labels().find(l => GameNames.full(l) === f) || '' : ''; };
-  const myName = () => hasList() ? listed(prefs.onName) : cap(prefs.onName);
+  const myName = () => listed(prefs.onName);
   let nameAsked = false;
   // pick a name for a seat in the room: my own, or anyone's when this is the host's device
   function pickSeat(i) {
-    const x = room.seats[i], mine = mySeat() === i, here = net; if (!x || !x.d) return;
+    const x = room.seats[i], mine = mySeat() === i, here = net; if (!x || !x.d) return; if (mine) nameAsked = true;
     GameNames.choose(mine ? '你係邊個？' : `${nameIn(room, i)} 係邊個？`, room.seats.filter((y, k) => k !== i && y.d && cap(y.n)).map(y => y.n), n => {
       if (net !== here) return; if (mine) { prefs.onName = n; savePrefs(); }
       const s = net.truth.seats.findIndex(y => y.d === x.d); // seats may have moved up meanwhile
@@ -1305,8 +1384,8 @@ const CCNet = (() => {
     if (me >= 0 && room.phase !== 'lobby' && room.seats[me].sub) { asked = shown; net.send({ k: 'back' }); }
     // I came in the middle of a game and a new one is being set up: take a seat
     else if (me < 0 && room.phase === 'lobby' && wantSeat && room.seats.length < CCRoom.MAX) { asked = shown; net.send({ k: 'join', n: CCRoom.cut(myName()) }); }
-    // sitting here without a name on a device that has the list: ask once who this is
-    else if (me >= 0 && room.phase === 'lobby' && !nameAsked && !cap(room.seats[me].n) && hasList()) { nameAsked = true; pickSeat(me); }
+    // sitting here without a name: the host, and a device that has the list, are asked once who this is; a friend's phone is left alone, the host names them
+    else if (me >= 0 && room.phase === 'lobby' && !nameAsked && !cap(room.seats[me].n) && (hasNames() || me === CCRoom.hostOf(room))) pickSeat(me);
   }
   function startOnline() {
     resetGuide(); remindedAt = -1; wasOver = false;
@@ -1380,17 +1459,15 @@ const CCNet = (() => {
   function setMenuBtn() { $('#menuBtn').innerHTML = net ? '🌐 房間<small>Room</small>' : '☰ 新局<small>New game</small>'; }
 
   function openOnline() { renderOnline(true); if (!$('#online').open) $('#online').showModal(); listWatch(); }
-  // the list can arrive a moment after the window has opened: then the typing box turns into the name button
-  let listTimer = 0, typing = false;
-  function listWatch() { clearInterval(listTimer); typing = false; if (hasList()) return; listTimer = setInterval(() => { if (!$('#online').open) { clearInterval(listTimer); return; } if (hasList() && !(typing && document.activeElement === $('#onName'))) { clearInterval(listTimer); renderOnline(true); mySeatCheck(); } }, 700); }
+  // the list can arrive a moment after the window has opened: then a name remembered here shows, and a nameless seat is asked
+  let listTimer = 0;
+  function listWatch() { clearInterval(listTimer); if (hasNames()) return; listTimer = setInterval(() => { if (!$('#online').open) { clearInterval(listTimer); return; } if (hasNames()) { clearInterval(listTimer); renderOnline(true); mySeatCheck(); } }, 700); }
   let onlineWas = '';
   function renderOnline(force) {
     const box = $('#onlineBody'), inRoom = !!net, me = mySeat();
     let h = '';
     const btns = (...b) => `<div class="row">${b.join('')}</div>`;
-    const list = hasList();
-    const nameRow = list ? `<div class="fld">你個名 <span class="en">Your name</span><button data-do="who" class="wide whoBtn">${myName() ? `<b>${esc(myName())}</b><small>撳一下轉人 · Tap to change</small>` : '撳嚟揀名<small>Tap to pick your name</small>'}</button></div>`
-      : `<label class="fld">你個名 <span class="en">Your name</span><input id="onName" maxlength="14" autocomplete="off" value="${esc(prefs.onName || '')}" placeholder="${joinCode ? '可以唔打 · You can skip this' : '打你個名'}"></label>`;
+    const nameRow = `<div class="fld">你個名 <span class="en">Your name</span><button data-do="who" class="wide whoBtn">${myName() ? `<b>${esc(myName())}</b><small>撳一下轉人 · Tap to change</small>` : '撳嚟揀名<small>Tap to pick your name</small>'}</button></div>`;
     if (!inRoom && joinCode) h = `<p class="big">入房 <b>${CCNet.showCode(joinCode)}</b></p>${nameRow}${btns('<button data-do="close">唔入喇<small>Cancel</small></button>', '<button data-do="join" class="primary">入房<small>Join</small></button>')}`;
     else if (!inRoom) h = `<p class="hint">各自用自己部電話或者 iPad 玩同一局，2 至 6 個人，唔夠人可以加電腦。 · Everyone plays the same game on their own device.</p>${nameRow}
       <button data-do="create" class="primary wide">開新房<small>Open a room</small></button>
@@ -1402,13 +1479,13 @@ const CCNet = (() => {
       const rows = room.seats.map((x, i) => {
         const c = CC.COLORS[i], bot = !!x.a, away = x.d && !x.sub && net.awayFor(x.d) > 0;
         const tag = bot ? (x.a === 'hard' ? '進階' : '簡單') : x.left ? '離開咗 · 電腦代行' : x.sub ? '電腦代行中' : away ? '💤 暫時離開' : i === me ? '你 You' : '🟢 喺度';
-        const pick = list && x.d && (lobby || room.phase === 'play') && (isHost || (i === me && lobby)), nm = bot ? '🤖 電腦' : esc(seatName(i));
+        const pick = x.d && (lobby || room.phase === 'play') && (isHost || (i === me && lobby)), nm = bot ? '🤖 電腦' : esc(seatName(i));
         return `<li><span class="sw" style="--c:${c.hex}"></span>${pick ? `<button data-do="name" data-s="${i}" class="seatPick"><b>${nm}</b> ✎</button>` : `<b>${nm}</b>`}${i === host ? ' <small>房主</small>' : ''}<span class="tag2">${tag}</span>${lobby && isHost && i !== me ? `<button data-do="drop" data-s="${i}" aria-label="remove">✕</button>` : ''}</li>`;
       }).join('');
       h = `<p class="big">房號 <b>${CCNet.showCode(net.code)}</b></p><button data-do="share" class="wide">📤 傳條連結俾朋友<small>Send the link</small></button>`;
       if (wait) h += `<p class="hint">${net.live ? '入緊房…' : '📶 連線中…'}</p>`;
       h += `<ul class="people">${rows}</ul>`;
-      if (list && isHost && (lobby || room.phase === 'play') && room.seats.some(x => x.d && !cap(x.n))) h += '<p class="hint" style="margin-bottom:10px">撳一撳個位就揀到名，朋友唔使打字。 · Tap a seat to pick its name.</p>';
+      if (isHost && (lobby || room.phase === 'play') && room.seats.some(x => x.d && !cap(x.n))) h += '<p class="hint" style="margin-bottom:10px">撳一撳個位就揀到名，朋友唔使打字。 · Tap a seat to pick its name.</p>';
       if (lobby && isHost) {
         if (room.seats.length < CCRoom.MAX) h += `<div class="seg"><button data-do="bot" data-a="easy">＋🤖 簡單<small>Easy computer</small></button><button data-do="bot" data-a="hard">＋🤖 進階<small>Harder computer</small></button></div>`;
         h += btns('<button data-do="leave">離開<small>Leave</small></button>', `<button data-do="start" class="primary" ${room.seats.length < 2 ? 'disabled' : ''}>${room.seats.length < 2 ? '等緊朋友入房' : `開始（${room.seats.length} 個玩）`}<small>${room.seats.length < 2 ? 'Waiting for players' : 'Start'}</small></button>`);
@@ -1423,15 +1500,11 @@ const CCNet = (() => {
     }
     if (!force && h === onlineWas) return;
     onlineWas = h; box.innerHTML = h;
-    const nm = $('#onName'); if (nm) nm.oninput = () => { typing = true; prefs.onName = nm.value.trim(); savePrefs(); };
     box.querySelectorAll('[data-do]').forEach(b => b.onclick = ev => { ev.preventDefault(); unlockAudio(); onlineDo(b.dataset.do, b); });
   }
-  const needName = () => { if (hasList() || cap(prefs.onName)) return false; // with the list, the name is asked once inside the room
-    toast('請先入你個名 · Please type your name first'); $('#onName').focus(); return true; };
   async function onlineDo(what, b) {
     if (what === 'close') { $('#online').close(); if (!net) { joinCode = ''; clearHash(); if (st.over || !st.moveNo) openSetup(st.moveNo > 0); } return; }
     if (what === 'create') {
-      if (needName()) return;
       b.disabled = true;
       const r = await CCNet.create(deviceId, myName());
       if (!r.ok) { b.disabled = false; toast('開唔到房，睇下有冇上網 · Could not open a room. Check the internet.', 3500); return; }
